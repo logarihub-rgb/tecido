@@ -728,12 +728,23 @@ async function lerNF(file){if(!file)return;const pdf=file.type==='application/pd
 
 const difD=(a,b)=>Math.round((new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5);
 function fPagarNota(linha,data,venc,valor){
-  open_(`<h2>Pagar nota</h2><p class="mut">Nota de ${dbr(data)} · ${brl(valor)} · vence ${dbr(venc)}</p>
+  open_(`<h2>Quitar nota</h2><p class="mut">Nota de ${dbr(data)} · ${brl(valor)} · vence ${dbr(venc)}</p>
   <label>Data em que pagou</label><input id="fpe" type="date" value="${hoje()}"><p class="mut" id="fpeinfo" style="font-size:13px"></p>
   <button class="btn" onclick="acao('pagarNota',{linha:${linha},pago:true,pagoEm:val('fpe')})">Confirmar pagamento</button>`);
   const up=()=>{const d=val('fpe');if(!d)return;const a=difD(d,data),b=difD(venc,d);$('#fpeinfo').textContent=`Quitou ${a} dia${a===1?'':'s'} depois da compra · ${b>=0?b+' dia'+(b===1?'':'s')+' antes do vencimento':(-b)+' dia'+(b===-1?'':'s')+' depois do vencimento'}`};
   $('#fpe').addEventListener('input',up);up()}
 
+const numP=()=>{const s=String(val('fpv')).trim();return num(/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s)};
+function fPagParcial(linha,falta,kgR){
+  open_(`<h2>Registrar pagamento</h2><p class="mut">Falta pagar ${brl(falta)} nessa nota. Lance só o valor que você mandou.</p>
+  <label>Valor pago (R$)</label><input id="fpv" inputmode="decimal" placeholder="ex: 20.000,00">
+  <label>Data do pagamento</label><input id="fpd" type="date" value="${hoje()}">
+  <p class="mut" id="fpvinfo" style="font-size:13px"></p>
+  <button class="btn" onclick="salvaParcial(${linha},${falta},${kgR})">Salvar pagamento</button>`);
+  const up=()=>{const v=numP();$('#fpvinfo').textContent=v>0?(v>=falta-0.005?'Esse valor quita a nota.':'Depois disso falta '+brl(falta-v)+'.'):''};$('#fpv').addEventListener('input',up)}
+function salvaParcial(linha,falta,kgR){const v=numP(),d=val('fpd')||hoje();if(!(v>0))return toast('Digite o valor pago');
+  if(v>=falta-0.005)return acao('pagarNota',{linha,pago:true,pagoEm:d});
+  acao('lancarCredito',{tipo:'Pagamento',data:d,kg:Math.round(v*kgR/falta*1000)/1000,valor:Math.round(v*100)/100,obs:'Pagamento parcial · nota L'+linha})}
 const META_PAG=10;
 const addD=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
 const metaD=x=>addD(x.data,META_PAG),metaN=x=>difD(metaD(x),hoje());
@@ -792,7 +803,7 @@ function vCredito(){
   const pg=c.lanc.filter(l=>l.pago&&l.pagoEm&&/compra|nota/i.test(l.tipo));
   if(pg.length){const m1=pg.reduce((s,l)=>s+difD(l.pagoEm,l.data),0)/pg.length,m2=pg.filter(l=>l.venc).reduce((s,l)=>s+difD(l.venc,l.pagoEm),0)/Math.max(1,pg.filter(l=>l.venc).length);
     h=h.replace('<button class="btn sec" style="margin:0 0 6px"',`<div class="card"><div class="k">Seu prazo de pagamento</div><div class="mid">${n0(m1)} dias</div><div class="mut" style="font-size:13px">em média da compra até quitar · meta ${META_PAG} dias ${m1<=META_PAG?'✓':'— acima da meta'} · ${n0(m2)} dias antes do vencimento (${pg.length} notas)</div></div><button class="btn sec" style="margin:0 0 6px"`)}
-  c.aberto.slice().sort((a,b)=>a.venc<b.venc?-1:1).forEach(x=>{const cl=x.dias<0||metaN(x)<0?'bad':metaN(x)<=2?'warn':'';h+=`<div class="card ${cl?'alert '+cl:''}"><div class="row sp"><b style="font:800 20px var(--serif)">${brl(x.valor)}</b><span class="pill ${cl||'pe'}">${x.dias<0?'Vencida há '+(-x.dias)+'d':x.dias===0?'Vence hoje':'Vence '+dbr(x.venc)+' · '+x.dias+'d'}</span></div><div class="mut" style="font-size:13px;margin:4px 0 2px">Nota de ${dbr(x.data)} · ${kg(x.restante)}${x.obs?' · '+esc(x.obs):''}</div><div style="font-size:13px;font-weight:600;color:${metaN(x)<0?'var(--bad)':metaN(x)<=2?'var(--warn)':'var(--ok)'}">Meta 10 dias: pagar até ${dbr(metaD(x))} · ${metaN(x)<0?'passou '+(-metaN(x))+'d':'faltam '+metaN(x)+'d'}</div><button class="btn" style="margin-top:10px;padding:10px" onclick="fPagarNota(${x.linha},'${x.data}','${x.venc}',${x.valor})">Marcar como paga</button></div>`});
+  c.aberto.slice().sort((a,b)=>a.venc<b.venc?-1:1).forEach(x=>{const cl=x.dias<0||metaN(x)<0?'bad':metaN(x)<=2?'warn':'';h+=`<div class="card ${cl?'alert '+cl:''}"><div class="row sp"><b style="font:800 20px var(--serif)">${brl(x.valor)}</b><span class="pill ${cl||'pe'}">${x.dias<0?'Vencida há '+(-x.dias)+'d':x.dias===0?'Vence hoje':'Vence '+dbr(x.venc)+' · '+x.dias+'d'}</span></div><div class="mut" style="font-size:13px;margin:4px 0 2px">Nota de ${dbr(x.data)} · ${kg(x.restante)}${x.obs?' · '+esc(x.obs):''}</div><div style="font-size:13px;font-weight:600;color:${metaN(x)<0?'var(--bad)':metaN(x)<=2?'var(--warn)':'var(--ok)'}">Meta 10 dias: pagar até ${dbr(metaD(x))} · ${metaN(x)<0?'passou '+(-metaN(x))+'d':'faltam '+metaN(x)+'d'}</div>${x.total&&x.total-x.valor>0.01?`<div style="font-size:13px;margin-top:4px">Nota de ${brl(x.total)} · já pago <b>${brl(x.total-x.valor)}</b> · falta <b>${brl(x.valor)}</b></div>`:''}<div class="row" style="gap:8px;margin-top:10px"><button class="btn sec" style="margin:0;flex:1;padding:10px" onclick="fPagParcial(${x.linha},${x.valor},${x.restante})">Registrar pagamento</button><button class="btn" style="margin:0;flex:1;padding:10px" onclick="fPagarNota(${x.linha},'${x.data}','${x.venc}',${x.valor})">Quitar</button></div></div>`});
   if(!c.aberto.length)h+='<p class="mut">Nenhuma nota em aberto.</p>';
   h+=`<div class="k" style="margin:16px 4px 6px">Histórico</div><div class="card"><table><tr><th>Nota</th><th>Valor</th><th>Venc.</th><th></th></tr>${c.lanc.map(l=>`<tr><td>${dbr(l.data)}</td><td>${brl(l.valor)}</td><td>${dbr(l.venc)}</td><td>${l.pago?`<span class="pill ok">Paga ${dbr(l.pagoEm)}${l.pagoEm?' · '+difD(l.pagoEm,l.data)+'d':''}</span>`:/pagamento/i.test(l.tipo)?`<span class="pill">Pagto</span>`:`<span class="pill warn">Aberta</span>`}</td></tr>`).join('')}</table></div>`;
   return h;
