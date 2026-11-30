@@ -154,7 +154,10 @@ const dbr=s=>s?s.slice(8,10)+'/'+s.slice(5,7):'—';
 const mesNome=m=>m?MES[+m.slice(5,7)-1]+'/'+m.slice(2,4):'';
 const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function store(k,v){try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
+function store(k,v){try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}if(v&&/_pin$/.test(k))lgGuarda(v)}
+/* login único: o PIN que entrou em um app da Logari fica disponível para os outros neste aparelho */
+function lgPins(){try{return JSON.parse(localStorage.getItem('lg_pins')||'[]')}catch(e){return[]}}
+function lgGuarda(p){const L=lgPins().filter(x=>x!==p);L.unshift(p);try{localStorage.setItem('lg_pins',JSON.stringify(L.slice(0,5)))}catch(e){}}
 function getStore(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
 function loading(on){let e=$('#ld');if(on&&!e){e=document.createElement('div');e.id='ld';e.className='load';e.textContent='Carregando…';document.body.appendChild(e)}if(!on&&e)e.remove()}
@@ -275,6 +278,7 @@ function vInicio(){
   const pct=Math.min(100,c.usado/c.limite*100);
   let h='';
   venc.forEach(x=>{const m=metaN(x);h+=`<div class="card alert ${m<0||x.dias<0?'bad':''}" onclick="ir('credito')"><b>${x.dias<0?'Nota vencida':m<0?'Passou da meta de 10 dias':m===0?'Meta de 10 dias: pagar hoje':'Meta de 10 dias: pagar em '+m+' dia'+(m>1?'s':'')}</b> · ${brl(x.valor)} (até ${dbr(metaD(x))})</div>`});
+  h+=prevCard(true);
   h+=`<div class="card" onclick="ir('credito')"><div class="row sp"><div><div class="k">Crédito fornecedor · em aberto</div><div class="big">${brl(c.valorAberto)}</div></div><div style="text-align:right"><div class="k">Disponível</div><div class="mid">${kg(c.disponivel)}</div></div></div><div class="bar"><i style="width:${pct}%"></i></div><div class="mut" style="font-size:13px">${kg(c.usado)} usados de ${kg(c.limite)}</div></div>`;
   if(D.user.dono&&D.nfCaixa)h+=`<div class="card" onclick="fCaixaNF()"><div class="row sp"><div><div class="k">Caixa da NF · a repassar</div><div class="mid">${brl(D.nfCaixa.saldo)}</div></div><div style="text-align:right"><div class="k">A receber</div><div class="mid">${brl(D.nfCaixa.aReceber)}</div></div></div></div>`;
   h+=`<div class="grid2"><div class="card" onclick="ir('estoque')"><div class="k">Estoque livre</div><div class="mid">${n0(D.inv.estoque.qtde-comprometido().qtde)} rolos</div><div class="mut">${n0(D.inv.estoque.qtde)} total · ${n0(comprometido().qtde)} comprometidos</div></div>
@@ -649,6 +653,26 @@ async function sRet(linha){const c=val('fcli').trim();if(!c)return toast('Inform
 const INTERNO=/^(LOGARI|INVENT[AÁ]RIO)$/i;
 function pendentes(){return D.vendas.filter(x=>faltaEnt(x)&&!INTERNO.test(x.cliente))}
 function comprometido(){const o={};let q=0,n=0;pendentes().forEach(x=>{n++;const f=faltaEnt(x);for(const k in f.cores){o[k]=(o[k]||0)+f.cores[k];q+=f.cores[k]}});return{cores:o,qtde:q,pedidos:n}}
+/* ---------- PREVISÃO DO PEDIDO AO FORNECEDOR ----------
+   ritmo = rolos pedidos nos últimos 28 dias (clientes + Logari); alvo = estoque livre para 3 semanas */
+const PREV_SEM=3,PREV_DIAS=28;
+function previsao(){const e=D.inv.estoque,cp=comprometido(),h=hoje(),ini=(()=>{const d=new Date(h+'T12:00');d.setDate(d.getDate()-PREV_DIAS);return d.toISOString().slice(0,10)})();
+  const ped={};todas().forEach(x=>{const d=String(x.data||'').slice(0,10);if(d<ini||d>h)return;for(const k in (x.pedido||{}))ped[k]=(ped[k]||0)+(+x.pedido[k]||0)});
+  const kgRolo=e.qtde>0?e.kg/e.qtde:0;const L=[];
+  new Set([...Object.keys(e.cores||{}),...Object.keys(ped)]).forEach(k=>{const sem=(ped[k]||0)/(PREV_DIAS/7),livre=(e.cores[k]||0)-(cp.cores[k]||0);if(sem<=0)return;
+    const cob=livre/sem,sug=Math.max(0,Math.ceil(sem*PREV_SEM-livre));L.push({cor:k,sem,livre,cob,sug})});
+  L.sort((a,b)=>a.cob-b.cob);const tot=L.reduce((s,x)=>s+x.sug,0),kgSug=tot*kgRolo,disp=(D.credito||{}).disponivel;
+  const urg=L.filter(x=>x.sug>0),min=urg.length?Math.min(...urg.map(x=>x.cob)):null;
+  let quando=null;if(min!=null){const d=new Date(h+'T12:00');d.setDate(d.getDate()+Math.max(0,Math.floor((min-1)*7)));quando=d.toISOString().slice(0,10)}
+  return{L,tot,kgSug,kgRolo,disp,quando,urg}}
+function prevCard(curto){let P;try{P=previsao()}catch(e){return''}if(!P.L.length)return'';
+  const ag=P.quando&&P.quando<=hoje(),cl=ag?'alert warn':'';
+  let h=`<div class="card ${cl}"${curto?` onclick="ir('estoque')"`:''}><div class="row sp"><div class="k">Próximo pedido ao fornecedor</div><span class="pill ${ag?'warn':'pe'}">${!P.urg.length?'sem pedido':ag?'pedir agora':'pedir até '+dbr(P.quando)}</span></div>`;
+  if(P.urg.length){h+=`<div class="mid" style="margin:4px 0">${n0(P.tot)} rolos${P.kgRolo?' · ~'+kg(P.kgSug):''}</div><div style="font-size:13.5px">${P.urg.map(x=>`<b>${n0(x.sug)}</b> ${esc(x.cor)}`).join(' · ')}</div>`;
+    if(P.disp!=null&&P.kgRolo&&P.kgSug>P.disp)h+=`<div style="font-size:12.5px;color:var(--warn);margin-top:4px">Passa do crédito livre (${kg(P.disp)}). Pague uma nota antes ou peça menos.</div>`}
+  else h+=`<div class="mut" style="font-size:13px;margin-top:4px">O estoque livre cobre mais de ${PREV_SEM} semanas em todas as cores.</div>`;
+  if(!curto)h+=`<table style="margin-top:8px"><tr><th>Cor</th><th>Livre</th><th>Por semana</th><th>Dura</th><th>Pedir</th></tr>${P.L.map(x=>`<tr><td><span class="dot" style="background:${COR_HEX[x.cor]||'#888'}"></span> ${esc(x.cor)}</td><td>${n0(x.livre)}</td><td>${x.sem.toFixed(1).replace('.',',')}</td><td style="color:${x.cob<1?'var(--bad)':x.cob<2?'var(--warn)':'var(--ink)'}">${x.cob<0?'falta':x.cob.toFixed(1).replace('.',',')+' sem'}</td><td style="font-weight:700">${x.sug||'—'}</td></tr>`).join('')}</table><div class="mut" style="font-size:12px;margin-top:6px">Ritmo dos pedidos dos últimos ${PREV_DIAS} dias. O pedido deixa ${PREV_SEM} semanas de estoque livre por cor.</div>`;
+  return h+'</div>'}
 function vEstoque(){
   const e=D.inv.estoque,cp=comprometido(),livreT=e.qtde-cp.qtde;
   let h=`<div class="card"><div class="k">Estoque ${esc(D.inv.aba)}</div><div class="grid2" style="grid-template-columns:repeat(3,1fr);margin-top:8px;text-align:center">
@@ -659,6 +683,7 @@ function vEstoque(){
   <div class="card"><table><tr><th>Cor</th><th>Total</th><th>Compr.</th><th>Livre</th></tr>`;
   D.cores.filter(k=>(k in e.cores)||cp.cores[k]).forEach(k=>{const t=e.cores[k]||0,c=cp.cores[k]||0,l=t-c;h+=`<tr><td><span class="dot" style="background:${COR_HEX[k]}"></span> ${k}</td><td>${t}</td><td style="color:var(--warn)">${c||'—'}</td><td style="font-weight:700;color:${l<0?'var(--bad)':'var(--ink)'}">${l}</td></tr>`});
   h+=`</table>`;
+  h+='</div>'+prevCard(false)+'<div style="display:none">';
   h+=`</div><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fRetirada()">+ Retirada</button><button class="btn sec" style="margin:0" onclick="fFornecedor()">+ Pedido fornecedor</button></div><button class="btn" style="margin-top:10px" onclick="ir('sugestao')">📈 Sugestão de pedido ao fornecedor</button>`;
   const ab=D.inv.pedidos.filter(p=>!p.dataEntrega);
   h+=`<div class="k" style="margin:16px 4px 6px">Pedidos ao fornecedor</div>`;
@@ -840,7 +865,7 @@ function vRelat(){
 }
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-(function(){const p=getStore('tec_pin');if(p){$('#pin').value=p;entrar()}$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()})})();
+(function(){const p=getStore('tec_pin');const lgL=p?[]:lgPins();(async()=>{if(p){$('#pin').value=p;entrar();return}for(const q of lgL){$('#pin').value=q;await entrar();if(getStore('tec_pin'))return}$('#pin').value='';const le=$('#lerr');if(le)le.textContent=''})();$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()})})();
 
 /* ---------- AVISOS NO CELULAR ---------- */
 const b64bin=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
