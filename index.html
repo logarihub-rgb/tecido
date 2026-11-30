@@ -148,6 +148,26 @@ main.lg-in>*{animation:lgSobe .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:
 .sheet>div{animation:lgFolha .32s cubic-bezier(.2,.9,.25,1)}
 @keyframes lgFolha{from{transform:translateY(24px);opacity:.4}}
 @media (prefers-reduced-motion:reduce){main.lg-in,main.lg-in>*,.sheet>div,.lg-wipe.go{animation:none!important}.lg-pill{transition:none}}
+/* ===== Logari · ajustes Apple HIG: barras de vidro, tipografia, folhas ===== */
+body{font-size:16px}
+header{background:rgba(12,11,10,.66)!important;-webkit-backdrop-filter:saturate(170%) blur(20px);backdrop-filter:saturate(170%) blur(20px);border-bottom:.5px solid #ffffff17!important}
+header h1{font-family:Inter,system-ui,sans-serif!important;font-weight:800!important;letter-spacing:-.4px!important;text-transform:none!important;font-size:22px!important}
+nav{left:10px!important;right:10px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;border-radius:30px!important;background:rgba(28,25,20,.66)!important;-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);border:.5px solid #ffffff22!important;box-shadow:0 14px 34px -10px #000d,inset 0 1px 0 #ffffff12;padding:0 4px!important;overflow:hidden}
+nav button{font-size:11px!important;letter-spacing:0!important;text-transform:none!important;font-weight:600!important;min-height:58px;padding:8px 0 7px!important}
+nav button.on svg{fill:currentColor;fill-opacity:.2}
+.lg-pill{top:6px!important;height:calc(100% - 12px)!important;border-radius:24px!important;background:rgba(201,162,77,.16)!important;border:.5px solid rgba(201,162,77,.45)!important}
+main{padding-bottom:calc(112px + env(safe-area-inset-bottom))!important}
+.cbar{bottom:calc(76px + env(safe-area-inset-bottom))!important}
+.btn{text-transform:none!important;letter-spacing:-.1px!important;font-size:17px!important;font-weight:600!important;min-height:50px}
+.btn.sec{font-weight:500!important}
+label,.k{font-size:12px!important;letter-spacing:.3px!important}
+.pill{font-size:11.5px!important;text-transform:none!important;letter-spacing:0!important;padding:3px 9px!important}
+input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12px!important}
+.sheet>div{border-radius:24px 24px 0 0!important;padding-top:30px!important;position:relative;touch-action:pan-y}
+.sheet>div::before{content:'';position:absolute;top:8px;left:50%;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:#ffffff38}
+.lg-x{position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;border:0;background:#ffffff17;color:var(--ink);font-size:17px;line-height:32px;padding:0;z-index:2}
+@media (prefers-reduced-transparency:reduce){header,nav{background:#15130f!important;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-contrast:more){:root{--mut:#c4b9a3;--line:#4a443a}}
 </style>
 </head>
 <body>
@@ -1015,6 +1035,20 @@ function pedeValor(msg,ini){return new Promise(res=>{const el=document.getElemen
   el.innerHTML=`<div class="sheet" id="cfmb"><div><h2>Informe</h2><p style="font-size:14px;margin:4px 0 10px">${e(msg)}</p><input id="cfv" value="${e(ini)}"><button class="btn" id="cfok">OK</button><button class="btn sec" id="cfno">Cancelar</button></div></div>`;
   const v=()=>document.getElementById('cfv').value,fim=x=>{el.innerHTML='';res(x)};document.getElementById('cfok').onclick=()=>fim(v());document.getElementById('cfno').onclick=()=>fim(null);document.getElementById('cfv').onkeydown=ev=>{if(ev.key==='Enter')fim(v())};setTimeout(()=>{const i=document.getElementById('cfv');if(i){i.focus();i.select()}},60)})}
 if('serviceWorker' in navigator){const tinha=!!navigator.serviceWorker.controller;let rec=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!tinha||rec)return;rec=true;const m=document.getElementById('modal');if(!(m&&m.innerHTML)&&!document.getElementById('cfm').innerHTML)location.reload()})}
+</script>
+<script>
+/* ===== Logari · folhas no padrão iPhone: alça, botão fechar e arrastar para baixo ===== */
+(function(){
+  const fecha=sh=>sh.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  function prepara(p){if(p.dataset.lg)return;p.dataset.lg=1;const sh=p.parentElement;
+    const x=document.createElement('button');x.className='lg-x';x.setAttribute('aria-label','Fechar');x.textContent='✕';x.onclick=e=>{e.stopPropagation();fecha(sh)};p.prepend(x);
+    let y0=null,dy=0;
+    p.addEventListener('touchstart',e=>{if(p.scrollTop>0||e.target.closest('input,select,textarea'))return;y0=e.touches[0].clientY;dy=0;p.style.transition='none'},{passive:true});
+    p.addEventListener('touchmove',e=>{if(y0==null)return;dy=Math.max(0,e.touches[0].clientY-y0);p.style.transform=`translateY(${dy}px)`},{passive:true});
+    p.addEventListener('touchend',()=>{if(y0==null)return;p.style.transition='transform .28s cubic-bezier(.2,.9,.25,1)';if(dy>110){p.style.transform='translateY(100%)';setTimeout(()=>fecha(sh),200)}else p.style.transform='';y0=null})}
+  new MutationObserver(()=>document.querySelectorAll('.sheet>div').forEach(prepara)).observe(document.body,{childList:true,subtree:true});
+  window.lgToque=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}};
+})();
 </script>
 </body>
 </html>
