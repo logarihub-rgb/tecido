@@ -168,6 +168,7 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
 .lg-x{position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;border:0;background:#ffffff17;color:var(--ink);font-size:17px;line-height:32px;padding:0;z-index:2}
 @media (prefers-reduced-transparency:reduce){header,nav{background:#15130f!important;-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (prefers-contrast:more){:root{--mut:#c4b9a3;--line:#4a443a}}
+.hero .bar{background:#00000026!important}.hero .bar i{background:#120f0a!important}.hero .big{font-size:40px!important}.hero .mid{font-family:Inter,system-ui,sans-serif!important;font-weight:800}
 </style>
 </head>
 <body>
@@ -210,7 +211,7 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
   new MutationObserver(()=>{const k=chave();if(k!==ult){ult=k;entra()}requestAnimationFrame(pilula)}).observe(main,{childList:true});
   addEventListener('resize',()=>requestAnimationFrame(pilula));
   window.lgVarre=function(fn){if(LENTO){fn&&fn();return}let w=document.querySelector('.lg-wipe');if(!w){w=document.createElement('div');w.className='lg-wipe';document.body.appendChild(w)}w.classList.remove('go');void w.offsetWidth;w.classList.add('go');setTimeout(()=>fn&&fn(),330)};
-  window.lgSaudacao=function(nome){const h=new Date().getHours(),s=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';return`<div class="lg-greet">${s}, <span>${String(nome||'').split(' ')[0].replace(/[<>&"]/g,'')}</span></div>`};
+  window.lgSaudacao=function(nome){const h=new Date().getHours(),s=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';return`<div class="lg-greet">${s}, <span>${(/^logari$/i.test(String(nome||'').trim())?'Manuel':String(nome||'').split(' ')[0].toLowerCase().replace(/^./,c=>c.toUpperCase())).replace(/[<>&"]/g,'')}</span></div>`};
 })();
 
 </script>
@@ -343,15 +344,16 @@ function statusV(x){
 
 /* ---- INÍCIO ---- */
 function vInicio(){
+  const lgS=window.lgSaudacao?lgSaudacao(D.user.nome):'';
   const c=D.credito,m=ultimoMes(),vm=todas().filter(x=>x.mes===m);
   const pend=pendentes();
   const rec=todas().reduce((s,x)=>s+aReceber(x),0);
   const venc=c.aberto.filter(x=>metaN(x)<=2);
   const pct=Math.min(100,c.usado/c.limite*100);
-  let h='';
+  let h=lgS+`<div class="lg-sub">${pend.length} pedido${pend.length!==1?'s':''} para entregar · ${brl(rec)} a receber</div>`;
   venc.forEach(x=>{const m=metaN(x);h+=`<div class="card alert ${m<0||x.dias<0?'bad':''}" onclick="ir('credito')"><b>${x.dias<0?'Nota vencida':m<0?'Passou da meta de 10 dias':m===0?'Meta de 10 dias: pagar hoje':'Meta de 10 dias: pagar em '+m+' dia'+(m>1?'s':'')}</b> · ${brl(x.valor)} (até ${dbr(metaD(x))})</div>`});
   h+=prevCard(true);
-  h+=`<div class="card" onclick="ir('credito')"><div class="row sp"><div><div class="k">Crédito fornecedor · em aberto</div><div class="big">${brl(c.valorAberto)}</div></div><div style="text-align:right"><div class="k">Disponível</div><div class="mid">${kg(c.disponivel)}</div></div></div><div class="bar"><i style="width:${pct}%"></i></div><div class="mut" style="font-size:13px">${kg(c.usado)} usados de ${kg(c.limite)}</div></div>`;
+  h+=`<div class="hero" onclick="ir('credito')"><div class="row sp"><div><div class="k">Crédito fornecedor · em aberto</div><div class="big">${brl(c.valorAberto)}</div></div><div style="text-align:right"><div class="k">Disponível</div><div class="mid">${kg(c.disponivel)}</div></div></div><div class="bar"><i style="width:${pct}%"></i></div><div class="mut" style="font-size:13px">${kg(c.usado)} usados de ${kg(c.limite)}</div></div>`;
   if(D.user.dono&&D.nfCaixa)h+=`<div class="card" onclick="fCaixaNF()"><div class="row sp"><div><div class="k">Caixa da NF · a repassar</div><div class="mid">${brl(D.nfCaixa.saldo)}</div></div><div style="text-align:right"><div class="k">A receber</div><div class="mid">${brl(D.nfCaixa.aReceber)}</div></div></div></div>`;
   h+=`<div class="grid2"><div class="card" onclick="ir('estoque')"><div class="k">Estoque livre</div><div class="mid">${n0(D.inv.estoque.qtde-comprometido().qtde)} rolos</div><div class="mut">${n0(D.inv.estoque.qtde)} total · ${n0(comprometido().qtde)} comprometidos</div></div>
   <div class="card"><div class="k">A entregar</div><div class="mid">${pend.length} pedidos</div><div class="mut">${n0(pend.reduce((s,x)=>s+faltaEnt(x).qtde,0))} rolos</div></div>
@@ -736,12 +738,14 @@ function previsao(){const e=D.inv.estoque,cp=comprometido(),h=hoje(),ini=(()=>{c
   L.sort((a,b)=>a.cob-b.cob);const tot=L.reduce((s,x)=>s+x.sug,0),kgSug=tot*kgRolo,disp=(D.credito||{}).disponivel;
   const urg=L.filter(x=>x.sug>0),min=urg.length?Math.min(...urg.map(x=>x.cob)):null;
   let quando=null;if(min!=null){const d=new Date(h+'T12:00');d.setDate(d.getDate()+Math.max(0,Math.floor((min-1)*7)));quando=d.toISOString().slice(0,10)}
-  return{L,tot,kgSug,kgRolo,disp,quando,urg}}
+  let cab=null;if(disp!=null&&kgRolo>0&&kgSug>disp){let res=Math.max(0,Math.floor(disp/kgRolo));cab=urg.map(x=>({cor:x.cor,q:0}));
+    while(res>0){let best=null;urg.forEach((x,i)=>{if(cab[i].q>=x.sug)return;const c=(x.livre+cab[i].q)/x.sem;if(!best||c<best.c)best={i,c}});if(!best)break;cab[best.i].q++;res--}cab=cab.filter(x=>x.q>0)}
+  return{L,tot,kgSug,kgRolo,disp,quando,urg,cab}}
 function prevCard(curto){let P;try{P=previsao()}catch(e){return''}if(!P.L.length)return'';
   const ag=P.quando&&P.quando<=hoje(),cl=ag?'alert warn':'';
   let h=`<div class="card ${cl}"${curto?` onclick="ir('estoque')"`:''}><div class="row sp"><div class="k">Próximo pedido ao fornecedor</div><span class="pill ${ag?'warn':'pe'}">${!P.urg.length?'sem pedido':ag?'pedir agora':'pedir até '+dbr(P.quando)}</span></div>`;
   if(P.urg.length){h+=`<div class="mid" style="margin:4px 0">${n0(P.tot)} rolos${P.kgRolo?' · ~'+kg(P.kgSug):''}</div><div style="font-size:13.5px">${P.urg.map(x=>`<b>${n0(x.sug)}</b> ${esc(x.cor)}`).join(' · ')}</div>`;
-    if(P.disp!=null&&P.kgRolo&&P.kgSug>P.disp)h+=`<div style="font-size:12.5px;color:var(--warn);margin-top:4px">Passa do crédito livre (${kg(P.disp)}). Pague uma nota antes ou peça menos.</div>`}
+    if(P.cab){const n=P.cab.reduce((s,x)=>s+x.q,0);h+=`<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><div class="k">Cabe no crédito livre agora (${kg(P.disp)})</div><div style="font-size:14px;margin-top:4px">${n?`<b>${n0(n)}</b> rolos: `+P.cab.map(x=>`<b>${n0(x.q)}</b> ${esc(x.cor)}`).join(' · '):'Nenhum rolo: pague uma nota para liberar crédito.'}</div><div class="mut" style="font-size:12px;margin-top:4px">As cores que acabam primeiro vêm antes. O resto fica para depois de pagar uma nota.</div></div>`}}
   else h+=`<div class="mut" style="font-size:13px;margin-top:4px">O estoque livre cobre mais de ${PREV_SEM} semanas em todas as cores.</div>`;
   if(!curto)h+=`<table style="margin-top:8px"><tr><th>Cor</th><th>Livre</th><th>Por semana</th><th>Dura</th><th>Pedir</th></tr>${P.L.map(x=>`<tr><td><span class="dot" style="background:${COR_HEX[x.cor]||'#888'}"></span> ${esc(x.cor)}</td><td>${n0(x.livre)}</td><td>${x.sem.toFixed(1).replace('.',',')}</td><td style="color:${x.cob<1?'var(--bad)':x.cob<2?'var(--warn)':'var(--ink)'}">${x.cob<0?'falta':x.cob.toFixed(1).replace('.',',')+' sem'}</td><td style="font-weight:700">${x.sug||'—'}</td></tr>`).join('')}</table><div class="mut" style="font-size:12px;margin-top:6px">Ritmo dos pedidos dos últimos ${PREV_DIAS} dias. O pedido deixa ${PREV_SEM} semanas de estoque livre por cor.</div>`;
   return h+'</div>'}
