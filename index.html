@@ -244,7 +244,7 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
   /* ✓ ao salvar: o botão principal de uma janela gira e, quando a janela fecha, aparece o ✓ */
   const aberta=m=>m&&m.isConnected&&m.innerHTML.trim()&&!m.hidden&&getComputedStyle(m).display!=='none'&&!(m.classList.contains('sheet')&&!m.classList.contains('on'))&&!(m.tagName==='DIALOG'&&!m.open);
   window.lgOk=()=>{const o=d.createElement('div');o.className='lg-ok';o.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';d.body.appendChild(o);try{navigator.vibrate&&navigator.vibrate([10,40,18])}catch(e){}setTimeout(()=>o.remove(),1400)};
-  d.addEventListener('click',e=>{const b=e.target.closest('.btn');if(!b||b.matches('.sec,.bad,.ghost,[data-sem-ok]'))return;const m=b.closest('#modal,.modal,.sheet,dialog,#cfm');if(!m)return;
+  d.addEventListener('click',e=>{const b=e.target.closest(window.lgBtnSel||'.btn');if(!b||b.matches('.sec,.bad,.ghost,.danger,[data-sem-ok]'))return;const m=b.closest('#modal,.modal,.sheet,dialog,#cfm');if(!m)return;
     const raiz=m.closest('#modal,#cfm')||m,t0=Date.now();setTimeout(()=>{if(b.isConnected&&aberta(raiz))b.classList.add('lg-vai')},120);
     const chk=()=>{if(!aberta(raiz)){b.classList.remove('lg-vai');if(Date.now()-t0<9000)lgOk();return}if(!b.isConnected||Date.now()-t0>9000){b.classList.remove('lg-vai');return}setTimeout(chk,140)};setTimeout(chk,140)},true);
 
@@ -1100,12 +1100,12 @@ h1,h2,h3,.big,.num,.mid{font-weight:800}
 .lg-ok{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));z-index:999;width:64px;height:64px;margin-left:-32px;border-radius:50%;background:var(--lg-ouro);box-shadow:0 14px 34px -10px rgb(214 176 98/.8),inset 0 1px 0 rgb(255 255 255/.5);display:grid;place-items:center;animation:lgOkIn 1.3s cubic-bezier(.2,.9,.25,1) both;pointer-events:none}
 .lg-ok svg{width:32px;height:32px;fill:none;stroke:#1e1608;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:lgTraco .35s .18s ease forwards}
 nav button.on svg,nav button[aria-current="page"] svg,nav.tabs button.on svg{animation:lgIco .38s ease}
-.lg-fab{position:fixed;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:31;width:60px;height:60px;border-radius:50%;border:0;padding:0;background:var(--lg-ouro);color:#1e1608;display:grid;place-items:center;box-shadow:inset 0 1px 0 rgb(255 255 255/.5),0 4px 0 #6b4f1c,0 14px 30px -10px rgb(214 176 98/.75);isolation:isolate;transition:transform .12s}
-.lg-fab::before{content:'';position:absolute;inset:-3px;border-radius:50%;z-index:-1;background:conic-gradient(from var(--lg-a,0deg),#f6e3a8,#9a7128,#ffd77a,#6b4f1c,#f6e3a8);animation:lgAurora 3.2s linear infinite;filter:blur(1px)}
-.lg-fab svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
-.lg-fab:active{transform:translateY(2px) scale(.96)}
-.lg-fab small{position:absolute;bottom:-17px;left:50%;transform:translateX(-50%);font:600 10.5px Inter,sans-serif;color:var(--mut);white-space:nowrap}
-body.lg-tem-fab nav,body.lg-tem-fab nav.tabs{right:88px!important}
+.lg-fab{position:fixed;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:31;width:58px;height:58px;border-radius:50%;padding:0;display:grid;place-items:center;isolation:isolate;color:#1e1608;background:rgba(28,25,20,.66);-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);border:.5px solid #ffffff22;box-shadow:0 12px 30px -12px #000c,inset 0 1px 0 rgb(255 255 255/.08);transition:transform .15s}
+.lg-fab::before{content:'';position:absolute;inset:7px;border-radius:50%;z-index:-1;background:var(--lg-ouro);box-shadow:inset 0 1px 0 rgb(255 255 255/.5),inset 0 -2px 0 rgb(107 79 28/.35),0 6px 14px -6px rgb(214 176 98/.7)}
+.lg-fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.lg-fab:active{transform:scale(.92)}
+.lg-fab small{display:none}
+body.lg-tem-fab nav,body.lg-tem-fab nav.tabs{right:80px!important}
 @property --lg-a{syntax:'<angle>';initial-value:0deg;inherits:false}
 @keyframes lgAurora{to{--lg-a:360deg}}
 @keyframes lgGira{to{transform:rotate(360deg)}}
