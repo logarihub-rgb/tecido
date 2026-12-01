@@ -155,6 +155,7 @@ header h1{font-family:Inter,system-ui,sans-serif!important;font-weight:800!impor
 nav{left:10px!important;right:10px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;border-radius:30px!important;background:rgba(28,25,20,.66)!important;-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);border:.5px solid #ffffff22!important;box-shadow:0 14px 34px -10px #000d,inset 0 1px 0 #ffffff12;padding:0 4px!important;overflow:hidden}
 nav button{font-size:11px!important;letter-spacing:0!important;text-transform:none!important;font-weight:600!important;min-height:58px;padding:8px 0 7px!important}
 nav button.on svg{fill:currentColor;fill-opacity:.2}
+.lg-pill,nav .lg-pill{display:none!important}
 .lg-pill{top:6px!important;height:calc(100% - 12px)!important;border-radius:24px!important;background:rgba(201,162,77,.16)!important;border:.5px solid rgba(201,162,77,.45)!important}
 main{padding-bottom:calc(112px + env(safe-area-inset-bottom))!important}
 .cbar{bottom:calc(76px + env(safe-area-inset-bottom))!important}
@@ -799,12 +800,12 @@ function vEstoque(){
   let P;try{P=previsao()}catch(e){P={L:[]}}const PC={};P.L.forEach(x=>PC[x.cor]=x);
   const ks=D.cores.filter(k=>(k in e.cores)||cp.cores[k]),mxT=Math.max(1,...ks.map(k=>e.cores[k]||0));
   const corS=c=>c==null?'var(--mut)':c<1?'#ff8a65':c<2?'var(--warn)':'var(--ok)';
-  let h=`<div class="lgsum"><div><i class="ok">${lgI.caixa}</i><small>Total</small><b>${n0(e.qtde)}</b></div><div><i class="of">${lgI.relogio}</i><small>Comprometido</small><b>${n0(cp.qtde)}</b></div><div><i class="${livreT<0?'al':'ok'}">${lgI.ok}</i><small>Livre</small><b style="color:${livreT<0?'#ff8a65':'var(--ok)'}">${n0(livreT)}</b></div></div>
-  <div class="tec-cab"><span>${esc(D.inv.aba)} · ${kg(e.kg)}</span><span>rolos livres</span></div><div class="lgm">`;
+  let h=`<div class="lgsum"><div><i class="ok">${lgI.caixa}</i><small>Total</small><b>${n0(e.qtde)}</b></div><div><i class="of">${lgI.relogio}</i><small>Encomendado</small><b>${n0(cp.qtde)}</b></div><div><i class="${livreT<0?'al':'ok'}">${lgI.ok}</i><small>Livre</small><b style="color:${livreT<0?'#ff8a65':'var(--ok)'}">${n0(livreT)}</b></div></div>
+  <div class="tec-cab"><span>${esc(D.inv.aba)} · ${kg(e.kg)}</span><span>em estoque</span></div><div class="lgm">`;
   ks.forEach(k=>{const t=e.cores[k]||0,c=cp.cores[k]||0,l=t-c,x=PC[k],cob=x?x.cob:null;
     const tag=l<0?'<em class="tg z">faltando</em>':cob!=null&&cob<1?'<em class="tg r">repor já</em>':cob!=null&&cob<2?'<em class="tg a">atenção</em>':'';
-    h+=`<div class="lgl">${lgPeca('rolo',COR_HEX[k]||'#888',34)}<span class="cn">${esc(k)}${tag}</span><span class="q" style="${l<0?'color:#ff8a65':''}">${n0(l)}</span><span class="nv"><i style="width:${Math.max(l>0?4:0,Math.max(0,l)/mxT*100)}%;--c:${corS(cob)}"></i>${c?`<u style="width:${Math.max(3,c/mxT*100)}%"></u>`:''}</span><span class="dd">${cob==null?'sem saída':cob<0?'em falta':n0(cob*7)+' dias'}${c?` · <b>${n0(c)} compr.</b>`:''}</span></div>`});
-  h+=`</div><div class="lgleg"><span><i style="background:#ff8a65"></i>Menos de 1 semana</span><span><i style="background:var(--warn)"></i>1 a 2 semanas</span><span><i style="background:var(--ok)"></i>Mais de 2</span><span><i class="ofi"></i>Comprometido</span></div>`;
+    h+=`<div class="lgl">${lgPeca('rolo',COR_HEX[k]||'#888',34)}<span class="cn">${esc(k)}${tag}</span><span class="q">${n0(t)}</span><span class="nv"><i style="width:${Math.max(l>0?4:0,Math.max(0,l)/mxT*100)}%;--c:${corS(cob)}"></i>${c?`<u style="width:${Math.max(3,c/mxT*100)}%"></u>`:''}</span><span class="dd">${c?`<b>${n0(c)} encomendado${c>1?'s':''}</b> · `:''}${l<0?`<span style="color:#ff8a65;font-weight:700">faltam ${n0(-l)}</span> · `:''}${cob==null?'sem saída':cob<0?'em falta':n0(cob*7)+' dias'}</span></div>`});
+  h+=`</div><div class="lgleg"><span><i style="background:#ff8a65"></i>Menos de 1 semana</span><span><i style="background:var(--warn)"></i>1 a 2 semanas</span><span><i style="background:var(--ok)"></i>Mais de 2</span><span><i class="ofi"></i>Encomendado</span></div>`;
   h+=prevCard(false)+'<div style="display:none">';
   h+=`</div><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fRetirada()">+ Retirada</button><button class="btn sec" style="margin:0" onclick="fFornecedor()">+ Pedido fornecedor</button></div><button class="btn" style="margin-top:10px" onclick="ir('sugestao')">📈 Sugestão de pedido ao fornecedor</button>`;
   const ab=D.inv.pedidos.filter(p=>!p.dataEntrega);
