@@ -760,7 +760,8 @@ function fRetirada(i){
   <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${x?x.data:hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${x?x.precoKg:D.padrao.precoKg}"></div></div>
   <label>Rolos por cor</label>${coresInput('fc',x&&x.entregue)}
   <div class="grid2"><div><label>Quilos (peso real)</label><input id="fkg" inputmode="decimal" value="${x&&x.kgEntregue?String(x.kgEntregue).replace('.',','):''}"></div><div><label>Frete do cliente (R$)</label><input id="ffr" inputmode="decimal" value="${x&&x.frete?String(x.frete).replace('.',','):''}" placeholder="0,00"></div></div>
-  <button class="btn" onclick="sRet(${x?x.linha:''})">Salvar retirada</button>${x?`<button class="btn wa" onclick="whatsForm(${i},this)">WhatsApp + fotos</button>`:''}`);
+  <button class="btn" onclick="sRet(${x?x.linha:''})">Salvar retirada</button>${x?`<button class="btn wa" onclick="whatsForm(${i},this)">WhatsApp + fotos</button>`:''}<p class="mut" id="lgnota" style="font-size:12.5px;display:none">LOGARI: preço de custo do fornecedor, sem lucro. Os rolos pesados aparecem no app Produção Logari para escolher em cada lote.</p>`);
+  const fc=$('#fcli'),lg=()=>{const s=/^\s*logari\s*$/i.test(fc.value);$('#lgnota').style.display=s?'':'none';if(s&&!x&&D.padrao.custoKg)$('#fpk').value=String(D.padrao.custoKg).replace('.',',')};if(fc){fc.addEventListener('input',lg);fc.addEventListener('change',lg);lg()}
 }
 async function sRet(linha){const c=val('fcli').trim();if(!c)return toast('Informe o cliente');const cores=lerCores('fc');
   for(const k in cores){const e=D.inv.estoque.cores[k]||0;if(!linha&&cores[k]>e&&!await pergunta(`Estoque de ${k} é ${e}. Lançar mesmo assim?`))return}
