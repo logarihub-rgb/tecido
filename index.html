@@ -781,7 +781,7 @@ function fRetirada(i){
   <label>Rolos por cor</label>${coresInput('fc',x&&x.entregue)}
   <div class="grid2"><div><label>Quilos (peso real)</label><input id="fkg" inputmode="decimal" value="${x&&x.kgEntregue?String(x.kgEntregue).replace('.',','):''}"></div><div><label>Frete do cliente (R$)</label><input id="ffr" inputmode="decimal" value="${x&&x.frete?String(x.frete).replace('.',','):''}" placeholder="0,00"></div></div>
   <button class="btn" onclick="sRet(${x?x.linha:''})">Salvar retirada</button>${x?`<button class="btn wa" onclick="whatsForm(${i},this)">WhatsApp + fotos</button>`:''}<p class="mut" id="lgnota" style="font-size:12.5px;display:none">LOGARI: preço de custo do fornecedor, sem lucro. Os rolos pesados aparecem no app Produção Logari para escolher em cada lote.</p>`);
-  const fc=$('#fcli'),lg=()=>{const s=/^\s*logari\s*$/i.test(fc.value);$('#lgnota').style.display=s?'':'none';if(s&&!x&&D.padrao.custoKg)$('#fpk').value=String(D.padrao.custoKg).replace('.',',')};if(fc){fc.addEventListener('input',lg);fc.addEventListener('change',lg);lg()}
+  const fc=$('#fcli'),lg=()=>{const s=/^\s*logari\s*$/i.test(fc.value);$('#lgnota').style.display=s?'':'none';if(s&&!x){const cn=custoNF();if(cn.v){$('#fpk').value=String(cn.v).replace('.',',');$('#lgnota').textContent='LOGARI: preço de custo da última nota de compra'+(cn.d?' ('+dbr(cn.d)+')':'')+', R$ '+String(cn.v).replace('.',',')+'/kg, sem lucro. Os rolos pesados aparecem no app Produção Logari.'}}};if(fc){fc.addEventListener('input',lg);fc.addEventListener('change',lg);lg()}
 }
 async function sRet(linha){const c=val('fcli').trim();if(!c)return toast('Informe o cliente');const cores=lerCores('fc');
   for(const k in cores){const e=D.inv.estoque.cores[k]||0;if(!linha&&cores[k]>e&&!await pergunta(`Estoque de ${k} é ${e}. Lançar mesmo assim?`))return}
@@ -791,6 +791,7 @@ async function sRet(linha){const c=val('fcli').trim();if(!c)return toast('Inform
 
 /* ---- ESTOQUE ---- */
 const INTERNO=/^(LOGARI|INVENT[AÁ]RIO)$/i;
+function custoNF(){const L=((D.credito||{}).lanc||[]).filter(l=>/compra|nota/i.test(l.tipo)&&+l.kg>0&&+l.valor>0).sort((a,b)=>String(b.data).localeCompare(String(a.data)));if(L.length)return{v:Math.round(L[0].valor/L[0].kg*100)/100,d:L[0].data};return{v:+(D.padrao||{}).custoKg||0,d:''}}
 function pendentes(){return D.vendas.filter(x=>faltaEnt(x)&&!INTERNO.test(x.cliente))}
 function comprometido(){const o={};let q=0,n=0;pendentes().forEach(x=>{n++;const f=faltaEnt(x);for(const k in f.cores){o[k]=(o[k]||0)+f.cores[k];q+=f.cores[k]}});return{cores:o,qtde:q,pedidos:n}}
 /* ---------- PREVISÃO DO PEDIDO AO FORNECEDOR ----------
