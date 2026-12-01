@@ -420,15 +420,16 @@ const SAN_API='https://script.google.com/macros/s/AKfycbyxHiOKRZYJDbcumVw15mSdiR
 let SANM=null;try{SANM=JSON.parse(localStorage.getItem('tec_sanm')||'null')}catch(e){}
 async function sanCall(action,p){let pin=null;try{pin=localStorage.getItem('san_pin')||localStorage.getItem('cor_pin')}catch(e){}
   if(!pin){pin=prompt('Senha (PIN) do app Sandel:');if(!pin)throw new Error('Sem a senha da Sandel.')}
-  const r=await fetch(SAN_API,{method:'POST',body:JSON.stringify({pin,action,p:p||{}}),redirect:'follow'});const j=await r.json();
+  const r=await fetch(SAN_API,{method:'POST',body:JSON.stringify({pin,action,p:Object.assign({},p||{},{_id:Date.now().toString(36)+Math.random().toString(36).slice(2,8)})}),redirect:'follow'});const j=await r.json();
   if(!j||!j.ok){if(/PIN/i.test((j&&j.erro)||''))try{localStorage.removeItem('san_pin')}catch(e){}throw new Error((j&&j.erro)||'Erro na Sandel')}
   try{localStorage.setItem('san_pin',pin)}catch(e){}return j}
-async function sanMarcas(){const j=await sanCall('dados',{});SANM=((j.data||{}).config||{}).tecSandel||{};try{localStorage.setItem('tec_sanm',JSON.stringify(SANM))}catch(e){}return SANM}
+function sanParse(v){if(v&&typeof v==='object'&&!Array.isArray(v))return v;try{const o=JSON.parse(v||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return {}}}
+async function sanMarcas(){const j=await sanCall('dados',{});SANM=sanParse(((j.data||{}).config||{}).tecSandel);try{localStorage.setItem('tec_sanm',JSON.stringify(SANM))}catch(e){}return SANM}
 function sanBtn(x){if(/^\s*logari\s*$/i.test(x.cliente||''))return '';const c=codCompra(x),on=SANM&&SANM[c];
   return `<button class="btn ${on?'':'sec'}" id="sanb" onclick="sanTroca('${esc(c)}')">${SANM?(on?'✂️ Vai cortar na Sandel ✓':'✂️ Mandar para cortar na Sandel'):'✂️ Cortar na Sandel?'}</button>`}
 async function sanTroca(c){const b=$('#sanb');if(b){b.disabled=true;b.textContent='Conferindo na Sandel…'}
-  try{const sabia=!!SANM,m=Object.assign({},await sanMarcas());if(!sabia){if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}return}if(m[c])delete m[c];else m[c]=1;await sanCall('cfg',{k:'tecSandel',v:m});SANM=m;try{localStorage.setItem('tec_sanm',JSON.stringify(m))}catch(e){}
-    toast(m[c]?'Compra liberada no app Sandel':'Compra tirada do app Sandel')}catch(e){toast(e.message)}
+  try{const sabia=!!SANM,m=Object.assign({},await sanMarcas());if(!sabia){if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}return}if(m[c])delete m[c];else m[c]=1;await sanCall('cfg',{k:'tecSandel',v:JSON.stringify(m)});const v=await sanMarcas();
+    toast(!!v[c]!==!!m[c]?'A Sandel não gravou. Tente de novo.':(v[c]?'Compra liberada no app Sandel':'Compra tirada do app Sandel'))}catch(e){toast(e.message)}
   if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}}
 function codCompra(x){const p=String(x.protocolo||'');return p&&!/enviando/.test(p)?p:(x.tipo==='pronta'?'PE':'EN')+'-'+String(x.aba||'').replace(/\s+/g,'').slice(0,8)+'-'+x.linha}
 function itemV(x){
