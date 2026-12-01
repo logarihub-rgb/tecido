@@ -414,12 +414,29 @@ function vInicio(){
 }
 
 /* ---- VENDAS ---- */
+/* código da compra: o protocolo do pedido ou, na pronta entrega, PE-aba-linha (o mesmo que a Sandel usa no corte) */
+/* ---- SANDEL: marcar quais compras vão ser cortadas na Sandel ---- */
+const SAN_API='https://script.google.com/macros/s/AKfycbyxHiOKRZYJDbcumVw15mSdiRDdMSg2b752QJViz10_kH1_UuosrjnTegTtE0xug4Rl/exec';
+let SANM=null;try{SANM=JSON.parse(localStorage.getItem('tec_sanm')||'null')}catch(e){}
+async function sanCall(action,p){let pin=null;try{pin=localStorage.getItem('san_pin')||localStorage.getItem('cor_pin')}catch(e){}
+  if(!pin){pin=prompt('Senha (PIN) do app Sandel:');if(!pin)throw new Error('Sem a senha da Sandel.')}
+  const r=await fetch(SAN_API,{method:'POST',body:JSON.stringify({pin,action,p:p||{}}),redirect:'follow'});const j=await r.json();
+  if(!j||!j.ok){if(/PIN/i.test((j&&j.erro)||''))try{localStorage.removeItem('san_pin')}catch(e){}throw new Error((j&&j.erro)||'Erro na Sandel')}
+  try{localStorage.setItem('san_pin',pin)}catch(e){}return j}
+async function sanMarcas(){const j=await sanCall('dados',{});SANM=((j.data||{}).config||{}).tecSandel||{};try{localStorage.setItem('tec_sanm',JSON.stringify(SANM))}catch(e){}return SANM}
+function sanBtn(x){if(/^\s*logari\s*$/i.test(x.cliente||''))return '';const c=codCompra(x),on=SANM&&SANM[c];
+  return `<button class="btn ${on?'':'sec'}" id="sanb" onclick="sanTroca('${esc(c)}')">${SANM?(on?'✂️ Vai cortar na Sandel ✓':'✂️ Mandar para cortar na Sandel'):'✂️ Cortar na Sandel?'}</button>`}
+async function sanTroca(c){const b=$('#sanb');if(b){b.disabled=true;b.textContent='Conferindo na Sandel…'}
+  try{const sabia=!!SANM,m=Object.assign({},await sanMarcas());if(!sabia){if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}return}if(m[c])delete m[c];else m[c]=1;await sanCall('cfg',{k:'tecSandel',v:m});SANM=m;try{localStorage.setItem('tec_sanm',JSON.stringify(m))}catch(e){}
+    toast(m[c]?'Compra liberada no app Sandel':'Compra tirada do app Sandel')}catch(e){toast(e.message)}
+  if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}}
+function codCompra(x){const p=String(x.protocolo||'');return p&&!/enviando/.test(p)?p:(x.tipo==='pronta'?'PE':'EN')+'-'+String(x.aba||'').replace(/\s+/g,'').slice(0,8)+'-'+x.linha}
 function itemV(x){
   const s=statusV(x),i=todas().indexOf(x);
   const qt=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
   const val=totalV(x),fal=aReceber(x);
   return `<button class="item" onclick="detV(${i})"><div class="row sp"><b>${esc(x.cliente)}</b><span class="pill ${s.c}">${s.t}</span></div>
-  <div class="row sp mut" style="font-size:13px;margin-top:3px"><span>${dbr(x.data)} · ${x.tipo==='pronta'?'<span class="pill pe" style="font-size:10px">Pronta entrega</span>':esc(x.protocolo)} · ${n0(qt)} rolos</span><span>${fal>0.01&&fal<val-0.01?'falta '+brl(fal):brl(val)}</span></div>${x.dataEntrega&&faltaEnt(x)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta entregar: ${faltaTxt(faltaEnt(x))}</div>`:''}</button>`;
+  <div class="row sp mut" style="font-size:13px;margin-top:3px"><span>${dbr(x.data)} · ${x.tipo==='pronta'?'<span class="pill pe" style="font-size:10px">Pronta entrega</span> '+esc(codCompra(x)):esc(x.protocolo)} · ${n0(qt)} rolos</span><span>${fal>0.01&&fal<val-0.01?'falta '+brl(fal):brl(val)}</span></div>${x.dataEntrega&&faltaEnt(x)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta entregar: ${faltaTxt(faltaEnt(x))}</div>`:''}</button>`;
 }
 function vVendas(){
   const ms=meses();
@@ -450,7 +467,7 @@ function detV(i){
   let h=`<div class="row sp"><h2>${esc(x.cliente)}</h2><span class="pill ${s.c}">${s.t}</span></div>`;
   const fin=`<tr><td>Tecido</td><td>${brl(valorV(x))}</td></tr>${x.frete?`<tr><td>Frete</td><td>${brl(x.frete)}</td></tr>`:''}<tr><td><b>Total</b></td><td><b>${brl(totalV(x))}</b></td></tr><tr><td>Recebido</td><td>${brl(rec)}</td></tr>${fal>0.01?`<tr><td><b>Falta receber</b></td><td><b style="color:var(--warn)">${brl(fal)}</b></td></tr>`:rec-totalV(x)>0.01&&x.tipo!=='pronta'&&x.dataEntrega?`<tr><td>A devolver</td><td>${brl(rec-totalV(x))}</td></tr>`:''}${x.nfValor?`<tr><td>Valor na nota fiscal</td><td>${brl(x.nfValor)}</td></tr>`:''}${x.nf?`<tr><td>Nota fiscal (custo)</td><td>${brl(x.nf)}</td></tr>`:''}`;
   if(x.tipo==='pronta'){
-    h+=`<p class="mut">Pronta entrega · ${dbr(x.data)}</p><div class="card">${tabCores(x.entregue,null,'Rolos')}</div>
+    h+=`<p class="mut">Pronta entrega ${esc(codCompra(x))} · ${dbr(x.data)}</p><div class="card">${tabCores(x.entregue,null,'Rolos')}</div>
     <div class="card"><table><tr><td>Quilos</td><td>${kg(x.kgEntregue)}</td></tr><tr><td>Preço/kg</td><td>${brl(x.precoKg)}</td></tr>${fin}${dono?`<tr><td>Lucro</td><td style="color:var(--ok)">${brl(x.lucro)}</td></tr>`:''}</table></div>`;
   }else{
     h+=`<p class="mut">${esc(x.protocolo)} · pedido ${dbr(x.data)} · entrega ${dbr(x.dataEntrega)}${x.doEstoque?' · saiu do estoque':''}</p>
@@ -461,6 +478,7 @@ function detV(i){
   const fe=x.dataEntrega?faltaEnt(x):null;
   if(fe)h+=`<div class="card alert"><b>Falta entregar: ${faltaTxt(fe)}</b><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fEntrega(${i},true)">Entregar o restante</button><button class="btn sec" style="margin:0" onclick="(async()=>{if(await pergunta('Encerrar o pedido? O que falta não será mais entregue.'))acao('salvarExtras',{aba:'${esc(x.aba)}',linha:${x.linha},cliente:'${esc(x.cliente)}',status:'encerrado'})})()">Encerrar</button></div></div>`;
   const entregue=x.tipo==='pronta'||x.dataEntrega;
+  h+=sanBtn(x);
   if(entregue)h+=`<button class="btn wa" onclick="whatsV(${i},this)">WhatsApp + fotos${x.fotos&&x.fotos.length?' ('+x.fotos.length+')':''}</button>`;
   if(entregue)h+=`<div class="grid2"><button class="btn" style="margin:0" onclick="fPagto(${i})">Recebimento</button><button class="btn sec" style="margin:0" onclick="fNF(${i})">Nota fiscal</button></div>`;
   h+=x.tipo==='pronta'?`<button class="btn sec" onclick="fRetirada(${i})">Editar retirada</button>`:`<button class="btn sec" onclick="fEntrega(${i})">${x.dataEntrega?'Corrigir entrega':'Registrar entrega'}</button><button class="btn sec" onclick="fPedido(${i})">Editar pedido</button>`;
