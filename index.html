@@ -947,6 +947,7 @@ function vSugestao(){
 function vCredito(){
   const c=D.credito,pct=Math.min(100,c.usado/c.limite*100);
   let h=`<div class="card"><div class="row sp"><div><div class="k">Em aberto</div><div class="big">${brl(c.valorAberto)}</div></div><div style="text-align:right"><div class="k">Disponível</div><div class="mid">${kg(c.disponivel)}</div></div></div><div class="bar"><i style="width:${pct}%"></i></div><div class="row sp mut" style="font-size:13px"><span>Usado ${kg(c.usado)}</span><span>Limite ${kg(c.limite)}</span></div></div>
+  <div class="grid2" style="margin:0 0 8px"><button class="btn" style="margin:0" onclick="fFornecedor()">+ Pedido ao fornecedor</button><button class="btn sec" style="margin:0" onclick="ir('sugestao')">O que pedir</button></div>
   <button class="btn sec" style="margin:0 0 6px" onclick="fCredito()">+ Lançamento manual (só se precisar)</button>
   <div class="k" style="margin:16px 4px 6px">Notas em aberto · prazo 15 dias</div>`;
   const pg=c.lanc.filter(l=>l.pago&&l.pagoEm&&/compra|nota/i.test(l.tipo));
