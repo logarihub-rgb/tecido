@@ -827,7 +827,7 @@ function prevCard(curto){let P;try{P=previsao()}catch(e){return''}if(!P.L.length
 function planoSemanas(){const H=hoje(),dd=n=>{const d=new Date(H+'T12:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
   const fim=[dd(6),dd(13),dd(20)],sem=z=>z<=fim[0]?0:z<=fim[1]?1:z<=fim[2]?2:-1,e=D.inv.estoque.cores,M={};
   const m=k=>M[k]||(M[k]={sai:[0,0,0],ent:[0,0,0],nota:[]});
-  pendentes().forEach(x=>{const z=pzV(x)||H,w=sem(z);if(w<0)return;const f=faltaEnt(x);for(const k in f.cores){m(k).sai[w]+=f.cores[k];m(k).nota.push([z,`${n0(f.cores[k])} ${esc(x.cliente)} dia ${dbr(z).slice(0,2)}`])}});
+  pendentes().forEach(x=>{const z=pzV(x)||H,w=sem(z);if(w<0)return;const f=faltaEnt(x);for(const k in f.cores){m(k).sai[w]+=f.cores[k];m(k).nota.push([z,`${n0(f.cores[k])} ${esc(x.cliente)}${pzV(x)?' dia '+dbr(z).slice(0,2):''}`])}});
   D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(!f)return;const z=pzF(p),w=z?sem(z):0;if(w<0)return;for(const k in f.cores){m(k).ent[w]+=f.cores[k];m(k).nota.push([z||H,`<span style="color:var(--ok)">chegam ${n0(f.cores[k])}${z?' dia '+dbr(z).slice(0,2):' (sem data)'}</span>`])}});
   const ks=D.cores.filter(k=>(e[k]||0)||M[k]);if(!ks.length)return '';const ped=[];
   let h=`<div class="card pls"><div class="k">Plano por semana</div><div class="mut" style="font-size:12px;margin-bottom:8px">Sobra de rolos depois das entregas de cada semana</div>
