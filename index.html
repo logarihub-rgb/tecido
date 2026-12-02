@@ -172,6 +172,7 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
 .hero .bar{background:#00000026!important}.hero .bar i{background:#120f0a!important}.hero .big{font-size:40px!important}.hero .mid{font-family:Inter,system-ui,sans-serif!important;font-weight:800}
 .lgr{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid rgb(255 255 255/.05)}.lgr .lg-ic{width:34px!important;height:34px!important;flex:0 0 34px}.lgr-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.lgr-t b{font-size:15px;font-weight:600}.lgr-t small{font-size:12px;color:var(--mut)}.lgr-q{font:800 22px Inter,sans-serif;font-variant-numeric:tabular-nums}.lgr-tot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut);margin:8px 4px 14px}.lgr-tot b{font-size:14px}
 .pls-r{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,62px);align-items:center;padding:8px 0;border-bottom:1px solid rgb(255 255 255/.05)}.pls-r>b{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}.pls-h{font-size:11px;color:var(--mut);padding-top:0}.pls-h>span{text-align:right;line-height:1.2}.pls-h>span:first-child{text-align:left}.pls-c{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600}.pls-c i{width:11px;height:11px;border-radius:50%;border:1px solid rgb(255 255 255/.25)}.pls-n{font-size:11px;color:var(--mut);margin-top:2px}.pls-p{margin-top:12px;padding:10px 12px;border:1px solid rgb(201 162 77/.35);border-radius:10px;display:flex;flex-direction:column;gap:2px}.pls-p small{font-size:12px;color:var(--mut)}.pls-p b{font-size:15px;color:var(--gold,#c9a24d)}
+.ge-h{display:flex;justify-content:space-between;align-items:baseline;margin:16px 4px 6px;font-size:13.5px;font-weight:700}.ge-h small{font-weight:400;color:var(--mut);font-size:12px}.ge-i{border-left:3px solid;margin-bottom:6px}.ge-i .item{margin:0}.ge-f{background:rgb(255 255 255/.04);border-radius:10px;padding:9px 12px;margin:2px 0 6px;font-size:13px}.ge-f summary{cursor:pointer;color:var(--mut);list-style:none}.ge-f summary::before{content:'▸ ';}.ge-f[open] summary::before{content:'▾ '}.ge-c{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}.ge-c i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.ge-ch{font-size:11.5px;color:var(--ok);margin-top:5px}
 </style>
 </head>
 <body>
@@ -442,6 +443,19 @@ function itemV(x){
   return `<button class="item" onclick="detV(${i})"><div class="row sp"><b>${esc(x.cliente)}</b><span class="pill ${s.c}">${s.t}</span></div>
   <div class="row sp mut" style="font-size:13px;margin-top:3px"><span>${dbr(x.data)} · ${x.tipo==='pronta'?'<span class="pill pe" style="font-size:10px">Pronta entrega</span> '+esc(codCompra(x)):esc(x.protocolo)} · ${n0(qt)} rolos</span><span>${fal>0.01&&fal<val-0.01?'falta '+brl(fal):brl(val)}</span></div>${x.dataEntrega&&faltaEnt(x)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta entregar: ${faltaTxt(faltaEnt(x))}</div>`:''}</button>`;
 }
+function gruposEntrega(l){const H=hoje(),dd=n=>{const d=new Date(H+'T12:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)},lim=[H,dd(6),dd(13)];
+  const bk=z=>z<=lim[0]?0:z<=lim[1]?1:z<=lim[2]?2:3,ent=l.filter(x=>faltaEnt(x)),resto=l.filter(x=>!faltaEnt(x)),B=[[],[],[],[]];
+  ent.forEach(x=>B[bk(pzV(x)||H)].push(x));B.forEach(L=>L.sort((a,b)=>(pzV(a)||H).localeCompare(pzV(b)||H)));
+  const CH=[{},{},{},{}];D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(!f)return;const b=pzF(p)?bk(pzF(p)):0;for(const k in f.cores)CH[b][k]=(CH[b][k]||0)+f.cores[k]});
+  const T=[['Hoje · '+dbr(H),'#ff8a65'],['Esta semana · até '+dbr(lim[1]),'#c9a24d'],['Próxima semana · até '+dbr(lim[2]),'#8a9cc9'],['Depois','#a89f8c']];
+  const st=Object.assign({},D.inv.estoque.cores);let h='';
+  B.forEach((L,b)=>{const ch=CH[b];for(const k in ch)st[k]=(st[k]||0)+ch[k];if(!L.length&&!Object.keys(ch).length)return;
+    h+=`<div class="ge-h" style="color:${T[b][1]}"><span>${T[b][0]}</span><small>${L.length} pedido${L.length===1?'':'s'}</small></div>`;
+    L.forEach(x=>{h+=`<div class="ge-i" style="border-left-color:${T[b][1]}">${itemV(x)}</div>`;const f=faltaEnt(x);for(const k in f.cores)st[k]=(st[k]||0)-f.cores[k]});
+    const ks=D.cores.filter(k=>st[k]),fal=ks.filter(k=>st[k]<0);
+    h+=`<details class="ge-f"><summary>Fica no estoque${fal.length?` · <b style="color:#ff8a65">falta ${fal.map(k=>esc(k)+' '+n0(-st[k])).join(', ')}</b>`:''}</summary><div class="ge-c">${ks.map(k=>`<span><i style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)} <b style="${st[k]<0?'color:#ff8a65':''}">${st[k]<0?'faltam '+n0(-st[k]):n0(st[k])}</b></span>`).join('')||'<span class="mut">Estoque zerado</span>'}</div>${Object.keys(ch).length?`<div class="ge-ch">inclui chegada: ${Object.entries(ch).map(([k,n])=>esc(k)+' '+n0(n)).join(' · ')}</div>`:''}</details>`});
+  if(resto.length)h+=`<div class="ge-h" style="color:var(--mut)"><span>Entregues · falta receber</span><small>${resto.length}</small></div>`+resto.map(itemV).join('');
+  return h}
 function vVendas(){
   const ms=meses();
   if(['aberto','A entregar','A receber','Concluído'].indexOf(F.st)<0)F.st='aberto';
@@ -456,7 +470,7 @@ function vVendas(){
   h+=`<div class="chips">${[['todos','Tudo'],['encomenda','Encomendas'],['pronta','Pronta entrega']].map(s=>`<button class="${F.tipo===s[0]?'on':''}" onclick="F.tipo='${s[0]}';render()">${s[1]}</button>`).join('')}</div>`;
   const tkg=l.reduce((s,x)=>s+(x.kgEntregue||0),0),tv=l.reduce((s,x)=>s+(x.tipo==='pronta'?x.valorReal:(x.valorReal||x.estimado)),0);
   h+=`<div class="card row sp"><div><div class="k">${l.length} vendas</div><b>${kg(tkg)}</b></div><div style="text-align:right"><div class="k">Valor</div><b>${brl(tv)}</b></div>${D.user.dono?`<div style="text-align:right"><div class="k">Lucro</div><b style="color:var(--ok)">${brl(l.reduce((s,x)=>s+(x.lucro||0),0))}</b></div>`:''}</div>`;
-  h+=l.map(itemV).join('')||`<p class="mut">${conc?'Nenhuma venda concluída nesse filtro.':'Nada em aberto. Tudo entregue e recebido ✓'}</p>`;
+  h+=(!conc&&F.st!=='A receber'?gruposEntrega(l):l.map(itemV).join(''))||`<p class="mut">${conc?'Nenhuma venda concluída nesse filtro.':'Nada em aberto. Tudo entregue e recebido ✓'}</p>`;
   if(!conc&&nConc)h+=`<button class="btn sec" style="margin-top:10px" onclick="F.st='Concluído';render()">Ver concluídos (${nConc}) ›</button>`;
   return h;
 }
@@ -848,14 +862,8 @@ function vEstoque(){
     const sub=c?(l<0?`${n0(c)} encomendado${c>1?'s':''} · <span style="color:#ff8a65;font-weight:700">faltam ${n0(-l)}</span>`:`${n0(c)} encomendado${c>1?'s':''} · ${n0(l)} livre${l===1?'':'s'}`):'livre';const nx=prox(k);
     h+=`<div class="lgr">${lgPeca('rolo',COR_HEX[k]||'#888',34)}<div class="lgr-t"><b>${esc(k)}</b><small>${sub}${nx}</small></div><span class="lgr-q" style="${l<0?'color:#ff8a65':''}">${n0(t)}</span></div>`});
 h+=`</div><div class="lgr-tot"><span>Total ${n0(e.qtde)} · ${n0(cp.qtde)} encomendado${cp.qtde===1?'':'s'}${agT?` · ${n0(agT)} agendado${agT>1?'s':''}`:''}</span><b style="color:${livreT<0?'#ff8a65':'var(--gold,#c9a24d)'}">${livreT<0?'faltam '+n0(-livreT):n0(livreT)+' livres'}</b></div>`;
-  h+=planoSemanas();h+=prevCard(false)+'<div style="display:none">';
+  h+=prevCard(false)+'<div style="display:none">';
   h+=`</div><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fRetirada()">+ Retirada</button><button class="btn sec" style="margin:0" onclick="fFornecedor()">+ Pedido fornecedor</button></div><button class="btn" style="margin-top:10px" onclick="ir('sugestao')">📈 Sugestão de pedido ao fornecedor</button>`;
-  const ab=D.inv.pedidos.filter(p=>!p.dataEntrega);
-  h+=`<div class="k" style="margin:16px 4px 6px">Pedidos ao fornecedor</div>`;
-  const cam={};let ct=0;D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)for(const k in f.cores){cam[k]=(cam[k]||0)+f.cores[k];ct+=f.cores[k]}});
-  if(ct)h+=`<div class="card alert"><b>A caminho do fornecedor: ${n0(ct)} rolos</b><div class="mut" style="font-size:13px">${Object.entries(cam).map(([k,n])=>n+' '+k).join(' · ')}</div></div>`;
-  D.inv.pedidos.slice().reverse().forEach(p=>{const i=D.inv.pedidos.indexOf(p);h+=`<button class="item" onclick="fReceber(${i})"><div class="row sp"><b>${esc(p.protocolo)} · ${dbr(p.data)}</b><span class="pill ${p.dataEntrega&&!faltaF(p)?'ok':'pe'}">${p.dataEntrega?(faltaF(p)?(pzF(p)?'Resto chega '+dbr(pzF(p)):'Falta chegar'):'Chegou '+dbr(p.dataEntrega)):(pzF(p)?'Chega '+dbr(pzF(p)):'Aguardando')}</span></div><div class="mut" style="font-size:13px">${n0(p.qtdPedido)} rolos pedidos · ${n0(p.qtdEntregue)} recebidos${p.kgEntregue?' · '+kg(p.kgEntregue):''}</div>${p.dataEntrega&&faltaF(p)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta chegar: ${faltaTxt(faltaF(p))}</div>`:''}</button>`});
-  if(!D.inv.pedidos.length)h+='<p class="mut">Nenhum pedido.</p>';
   const rt=(D.inv.retiradas||[]).slice().reverse().slice(0,15);
   h+=`<div class="k" style="margin:16px 4px 6px">Últimas retiradas</div>`+rt.map(x=>x.baixa?`<div class="item" style="opacity:.7"><div class="row sp"><b>${esc(x.cliente)}</b><span class="pill">Baixa da encomenda</span></div><div class="mut" style="font-size:13px">${dbr(x.data)} · ${n0(x.qtdEntregue)} rolos</div></div>`:itemV(x)).join('');
   return h;
@@ -986,12 +994,21 @@ function vSugestao(){
   return h}
 
 /* ---- CRÉDITO ---- */
+function pedFornHTML(){let h='';
+  const ab=D.inv.pedidos.filter(p=>!p.dataEntrega);
+  h+=`<div class="k" style="margin:16px 4px 6px">Pedidos ao fornecedor</div>`;
+  const cam={};let ct=0;D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)for(const k in f.cores){cam[k]=(cam[k]||0)+f.cores[k];ct+=f.cores[k]}});
+  if(ct)h+=`<div class="card alert"><b>A caminho do fornecedor: ${n0(ct)} rolos</b><div class="mut" style="font-size:13px">${Object.entries(cam).map(([k,n])=>n+' '+k).join(' · ')}</div></div>`;
+  D.inv.pedidos.slice().reverse().forEach(p=>{const i=D.inv.pedidos.indexOf(p);h+=`<button class="item" onclick="fReceber(${i})"><div class="row sp"><b>${esc(p.protocolo)} · ${dbr(p.data)}</b><span class="pill ${p.dataEntrega&&!faltaF(p)?'ok':'pe'}">${p.dataEntrega?(faltaF(p)?(pzF(p)?'Resto chega '+dbr(pzF(p)):'Falta chegar'):'Chegou '+dbr(p.dataEntrega)):(pzF(p)?'Chega '+dbr(pzF(p)):'Aguardando')}</span></div><div class="mut" style="font-size:13px">${n0(p.qtdPedido)} rolos pedidos · ${n0(p.qtdEntregue)} recebidos${p.kgEntregue?' · '+kg(p.kgEntregue):''}</div>${p.dataEntrega&&faltaF(p)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta chegar: ${faltaTxt(faltaF(p))}</div>`:''}</button>`});
+  if(!D.inv.pedidos.length)h+='<p class="mut">Nenhum pedido.</p>';
+  return h}
 function vCredito(){
   const c=D.credito,pct=Math.min(100,c.usado/c.limite*100);
   let h=`<div class="card"><div class="row sp"><div><div class="k">Em aberto</div><div class="big">${brl(c.valorAberto)}</div></div><div style="text-align:right"><div class="k">Disponível</div><div class="mid">${kg(c.disponivel)}</div></div></div><div class="bar"><i style="width:${pct}%"></i></div><div class="row sp mut" style="font-size:13px"><span>Usado ${kg(c.usado)}</span><span>Limite ${kg(c.limite)}</span></div></div>
   <div class="grid2" style="margin:0 0 8px"><button class="btn" style="margin:0" onclick="fFornecedor()">+ Pedido ao fornecedor</button><button class="btn sec" style="margin:0" onclick="ir('sugestao')">O que pedir</button></div>
   <button class="btn sec" style="margin:0 0 6px" onclick="fCredito()">+ Lançamento manual (só se precisar)</button>
   <div class="k" style="margin:16px 4px 6px">Notas em aberto · prazo 15 dias</div>`;
+  h+=pedFornHTML();
   const pg=c.lanc.filter(l=>l.pago&&l.pagoEm&&/compra|nota/i.test(l.tipo));
   if(pg.length){const m1=pg.reduce((s,l)=>s+difD(l.pagoEm,l.data),0)/pg.length,m2=pg.filter(l=>l.venc).reduce((s,l)=>s+difD(l.venc,l.pagoEm),0)/Math.max(1,pg.filter(l=>l.venc).length);
     h=h.replace('<button class="btn sec" style="margin:0 0 6px"',`<div class="card"><div class="k">Seu prazo de pagamento</div><div class="mid">${n0(m1)} dias</div><div class="mut" style="font-size:13px">em média da compra até quitar · meta ${META_PAG} dias ${m1<=META_PAG?'✓':'— acima da meta'} · ${n0(m2)} dias antes do vencimento (${pg.length} notas)</div></div><button class="btn sec" style="margin:0 0 6px"`)}
