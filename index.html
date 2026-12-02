@@ -862,14 +862,8 @@ function vEstoque(){
     const sub=c?(l<0?`${n0(c)} encomendado${c>1?'s':''} · <span style="color:#ff8a65;font-weight:700">faltam ${n0(-l)}</span>`:`${n0(c)} encomendado${c>1?'s':''} · ${n0(l)} livre${l===1?'':'s'}`):'livre';const nx=prox(k);
     h+=`<div class="lgr">${lgPeca('rolo',COR_HEX[k]||'#888',34)}<div class="lgr-t"><b>${esc(k)}</b><small>${sub}${nx}</small></div><span class="lgr-q" style="${l<0?'color:#ff8a65':''}">${n0(t)}</span></div>`});
 h+=`</div><div class="lgr-tot"><span>Total ${n0(e.qtde)} · ${n0(cp.qtde)} encomendado${cp.qtde===1?'':'s'}${agT?` · ${n0(agT)} agendado${agT>1?'s':''}`:''}</span><b style="color:${livreT<0?'#ff8a65':'var(--gold,#c9a24d)'}">${livreT<0?'faltam '+n0(-livreT):n0(livreT)+' livres'}</b></div>`;
-  h+=planoSemanas();h+=prevCard(false)+'<div style="display:none">';
+  h+=prevCard(false)+'<div style="display:none">';
   h+=`</div><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fRetirada()">+ Retirada</button><button class="btn sec" style="margin:0" onclick="fFornecedor()">+ Pedido fornecedor</button></div><button class="btn" style="margin-top:10px" onclick="ir('sugestao')">📈 Sugestão de pedido ao fornecedor</button>`;
-  const ab=D.inv.pedidos.filter(p=>!p.dataEntrega);
-  h+=`<div class="k" style="margin:16px 4px 6px">Pedidos ao fornecedor</div>`;
-  const cam={};let ct=0;D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)for(const k in f.cores){cam[k]=(cam[k]||0)+f.cores[k];ct+=f.cores[k]}});
-  if(ct)h+=`<div class="card alert"><b>A caminho do fornecedor: ${n0(ct)} rolos</b><div class="mut" style="font-size:13px">${Object.entries(cam).map(([k,n])=>n+' '+k).join(' · ')}</div></div>`;
-  D.inv.pedidos.slice().reverse().forEach(p=>{const i=D.inv.pedidos.indexOf(p);h+=`<button class="item" onclick="fReceber(${i})"><div class="row sp"><b>${esc(p.protocolo)} · ${dbr(p.data)}</b><span class="pill ${p.dataEntrega&&!faltaF(p)?'ok':'pe'}">${p.dataEntrega?(faltaF(p)?(pzF(p)?'Resto chega '+dbr(pzF(p)):'Falta chegar'):'Chegou '+dbr(p.dataEntrega)):(pzF(p)?'Chega '+dbr(pzF(p)):'Aguardando')}</span></div><div class="mut" style="font-size:13px">${n0(p.qtdPedido)} rolos pedidos · ${n0(p.qtdEntregue)} recebidos${p.kgEntregue?' · '+kg(p.kgEntregue):''}</div>${p.dataEntrega&&faltaF(p)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta chegar: ${faltaTxt(faltaF(p))}</div>`:''}</button>`});
-  if(!D.inv.pedidos.length)h+='<p class="mut">Nenhum pedido.</p>';
   const rt=(D.inv.retiradas||[]).slice().reverse().slice(0,15);
   h+=`<div class="k" style="margin:16px 4px 6px">Últimas retiradas</div>`+rt.map(x=>x.baixa?`<div class="item" style="opacity:.7"><div class="row sp"><b>${esc(x.cliente)}</b><span class="pill">Baixa da encomenda</span></div><div class="mut" style="font-size:13px">${dbr(x.data)} · ${n0(x.qtdEntregue)} rolos</div></div>`:itemV(x)).join('');
   return h;
@@ -1000,12 +994,21 @@ function vSugestao(){
   return h}
 
 /* ---- CRÉDITO ---- */
+function pedFornHTML(){let h='';
+  const ab=D.inv.pedidos.filter(p=>!p.dataEntrega);
+  h+=`<div class="k" style="margin:16px 4px 6px">Pedidos ao fornecedor</div>`;
+  const cam={};let ct=0;D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)for(const k in f.cores){cam[k]=(cam[k]||0)+f.cores[k];ct+=f.cores[k]}});
+  if(ct)h+=`<div class="card alert"><b>A caminho do fornecedor: ${n0(ct)} rolos</b><div class="mut" style="font-size:13px">${Object.entries(cam).map(([k,n])=>n+' '+k).join(' · ')}</div></div>`;
+  D.inv.pedidos.slice().reverse().forEach(p=>{const i=D.inv.pedidos.indexOf(p);h+=`<button class="item" onclick="fReceber(${i})"><div class="row sp"><b>${esc(p.protocolo)} · ${dbr(p.data)}</b><span class="pill ${p.dataEntrega&&!faltaF(p)?'ok':'pe'}">${p.dataEntrega?(faltaF(p)?(pzF(p)?'Resto chega '+dbr(pzF(p)):'Falta chegar'):'Chegou '+dbr(p.dataEntrega)):(pzF(p)?'Chega '+dbr(pzF(p)):'Aguardando')}</span></div><div class="mut" style="font-size:13px">${n0(p.qtdPedido)} rolos pedidos · ${n0(p.qtdEntregue)} recebidos${p.kgEntregue?' · '+kg(p.kgEntregue):''}</div>${p.dataEntrega&&faltaF(p)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta chegar: ${faltaTxt(faltaF(p))}</div>`:''}</button>`});
+  if(!D.inv.pedidos.length)h+='<p class="mut">Nenhum pedido.</p>';
+  return h}
 function vCredito(){
   const c=D.credito,pct=Math.min(100,c.usado/c.limite*100);
   let h=`<div class="card"><div class="row sp"><div><div class="k">Em aberto</div><div class="big">${brl(c.valorAberto)}</div></div><div style="text-align:right"><div class="k">Disponível</div><div class="mid">${kg(c.disponivel)}</div></div></div><div class="bar"><i style="width:${pct}%"></i></div><div class="row sp mut" style="font-size:13px"><span>Usado ${kg(c.usado)}</span><span>Limite ${kg(c.limite)}</span></div></div>
   <div class="grid2" style="margin:0 0 8px"><button class="btn" style="margin:0" onclick="fFornecedor()">+ Pedido ao fornecedor</button><button class="btn sec" style="margin:0" onclick="ir('sugestao')">O que pedir</button></div>
   <button class="btn sec" style="margin:0 0 6px" onclick="fCredito()">+ Lançamento manual (só se precisar)</button>
   <div class="k" style="margin:16px 4px 6px">Notas em aberto · prazo 15 dias</div>`;
+  h+=pedFornHTML();
   const pg=c.lanc.filter(l=>l.pago&&l.pagoEm&&/compra|nota/i.test(l.tipo));
   if(pg.length){const m1=pg.reduce((s,l)=>s+difD(l.pagoEm,l.data),0)/pg.length,m2=pg.filter(l=>l.venc).reduce((s,l)=>s+difD(l.venc,l.pagoEm),0)/Math.max(1,pg.filter(l=>l.venc).length);
     h=h.replace('<button class="btn sec" style="margin:0 0 6px"',`<div class="card"><div class="k">Seu prazo de pagamento</div><div class="mid">${n0(m1)} dias</div><div class="mut" style="font-size:13px">em média da compra até quitar · meta ${META_PAG} dias ${m1<=META_PAG?'✓':'— acima da meta'} · ${n0(m2)} dias antes do vencimento (${pg.length} notas)</div></div><button class="btn sec" style="margin:0 0 6px"`)}
