@@ -339,6 +339,7 @@ function aplica(a,p){
     else if(a==='nfRepasse'){C.saldo-=p.valor;C.itens.unshift({cliente:'Repasse da NF',valor:-p.valor,status:'Repasse',data:hoje(),em:hoje()})}
     else if(a==='nfRegistrar'){const ref=p.aba+'|'+p.linha,v=Math.round(p.valorNota*0.01*100)/100,x=C.itens.find(y=>y.ref===ref&&y.status==='A receber');if(x){C.aReceber+=v-x.valor;x.valor=v}else{C.itens.unshift({ref,cliente:p.cliente,nota:p.valorNota,valor:v,status:'A receber',data:hoje(),linha:0});C.aReceber+=v}}
     C.saldo=Math.round(C.saldo*100)/100;C.aReceber=Math.round(C.aReceber*100)/100;return}
+  if(a==='prazoEntrega'){const z=PZ();if(p.antes&&p.antes!==p.chave)delete z[p.antes];if(p.data)z[p.chave]=p.data;else delete z[p.chave];return}
   if(a==='foraProjecao'){D.fora=(D.fora||[]).filter(c=>c!==p.cliente);if(p.fora)D.fora.push(p.cliente);return}
   if(a==='receberFornecedor'){const x=D.inv.pedidos.find(r=>r.linha===+p.linha);if(!x)return;const e=D.inv.estoque;for(const k of D.cores){const d=(p.cores[k]||0)-((x.entregue||{})[k]||0);if(d){e.cores[k]=(e.cores[k]||0)+d;e.qtde+=d}}e.kg+=(+p.kg||0)-(x.kgEntregue||0);
     x.dataEntrega=p.data;x.entregue=p.cores;x.qtdEntregue=somaC(p.cores);x.kgEntregue=p.kg;x.statusEnt=Object.keys(x.pedido||{}).some(k=>(x.pedido[k]||0)>(p.cores[k]||0))?'parcial':'';return}
@@ -504,6 +505,7 @@ function fPedido(i){
   const x=i!=null?todas()[i]:null;
   open_(`<h2>${x?'Editar pedido':'Novo pedido (encomenda)'}</h2>${cliInput(x&&x.cliente)}
   <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${x?x.data:hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${x?x.precoKg:D.padrao.precoKg}"></div></div>
+  <label>Entregar em <span class="mut" style="font-weight:400">(vazio = esta semana)</span></label><input id="fpe" type="date" value="${x?pzV(x):''}">
   <label>Rolos por cor</label>${coresInput('fc',x&&x.pedido)}
   <p class="mut" id="fres"></p>
   <label>Valor já recebido (R$)</label><input id="frec" inputmode="decimal" value="${x&&x.recebido||''}" placeholder="0,00">
@@ -515,7 +517,8 @@ const num=s=>{s=String(s==null?'':s).trim();if(s.includes(','))s=s.replace(/\./g
 async function sPedido(aba,linha){const c=val('fcli').trim();if(!c)return toast('Informe o cliente');const cores=lerCores('fc');if(!Object.keys(cores).length)return toast('Informe os rolos');
   const P={aba,linha,cliente:c,data:val('fdt'),precoKg:num(val('fpk')),cores,recebido:val('frec')?num(val('frec')):''};
   if(!linha){const ig=D.vendas.find(x=>x.cliente===c&&x.data===P.data&&D.cores.every(k=>(x.pedido[k]||0)===(cores[k]||0)));if(ig){if(!await pergunta('Já existe um pedido igual de '+c+' nesse dia. Lançar outro mesmo assim?'))return;P.forcar=true}}
-  acao('salvarPedido',P)}
+  const pe=val('fpe'),nk=c+'|'+P.data,o0=linha?D.vendas.find(v=>v.aba===aba&&v.linha===linha):null,ok=o0?o0.cliente+'|'+o0.data:'';
+  acao('salvarPedido',P);if(pe||(ok&&PZ()[ok]))acao('prazoEntrega',{chave:nk,antes:ok,data:pe},false)}
 let ROLOS=[];
 function blocoFotos(i){return `<div class="card" style="margin-top:12px"><div class="row sp"><div><div class="k">Etiquetas dos rolos</div><div class="mut" style="font-size:12px">Lê o peso e a cor, uma foto por vez</div></div>
   <div class="row"><button class="btn sec" style="width:auto;margin:0;padding:10px 12px" onclick="falaRolos(${i})" title="Falar cor e peso">🎤</button><button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="abrirCamera(${i})">📷 Câmera</button><label class="btn sec" style="width:auto;margin:0;padding:10px 12px;cursor:pointer">🖼<input type="file" accept="image/*" multiple style="display:none" onchange="addFotos(this.files,${i});this.value=''"></label></div></div>
@@ -791,13 +794,16 @@ async function sRet(linha){const c=val('fcli').trim();if(!c)return toast('Inform
 
 /* ---- ESTOQUE ---- */
 const INTERNO=/^(LOGARI|INVENT[AÁ]RIO)$/i;
+const PZ=()=>D.prazos||(D.prazos={}),pzV=x=>PZ()[x.cliente+'|'+x.data]||'',pzF=p=>PZ()['F|'+p.data]||'';
+const JAN=7,limJan=()=>{const d=new Date(hoje()+'T12:00');d.setDate(d.getDate()+JAN);return d.toISOString().slice(0,10)};
+const agora=x=>{const z=pzV(x);return !z||z<=limJan()};
 function custoNF(){const L=((D.credito||{}).lanc||[]).filter(l=>/compra|nota/i.test(l.tipo)&&+l.kg>0&&+l.valor>0).sort((a,b)=>String(b.data).localeCompare(String(a.data)));if(L.length)return{v:Math.round(L[0].valor/L[0].kg*100)/100,d:L[0].data};return{v:+(D.padrao||{}).custoKg||0,d:''}}
 function pendentes(){return D.vendas.filter(x=>faltaEnt(x)&&!INTERNO.test(x.cliente))}
-function comprometido(){const o={};let q=0,n=0;pendentes().forEach(x=>{n++;const f=faltaEnt(x);for(const k in f.cores){o[k]=(o[k]||0)+f.cores[k];q+=f.cores[k]}});return{cores:o,qtde:q,pedidos:n}}
+function comprometido(todos){const o={};let q=0,n=0;pendentes().filter(x=>todos||agora(x)).forEach(x=>{n++;const f=faltaEnt(x);for(const k in f.cores){o[k]=(o[k]||0)+f.cores[k];q+=f.cores[k]}});return{cores:o,qtde:q,pedidos:n}}
 /* ---------- PREVISÃO DO PEDIDO AO FORNECEDOR ----------
    ritmo = rolos pedidos nos últimos 28 dias (clientes + Logari); alvo = estoque livre para 3 semanas */
 const PREV_SEM=3,PREV_DIAS=28;
-function previsao(){const e=D.inv.estoque,cp=comprometido(),h=hoje(),ini=(()=>{const d=new Date(h+'T12:00');d.setDate(d.getDate()-PREV_DIAS);return d.toISOString().slice(0,10)})();
+function previsao(){const e=D.inv.estoque,cp=comprometido(true),h=hoje(),ini=(()=>{const d=new Date(h+'T12:00');d.setDate(d.getDate()-PREV_DIAS);return d.toISOString().slice(0,10)})();
   const ped={};todas().forEach(x=>{const d=String(x.data||'').slice(0,10);if(d<ini||d>h)return;for(const k in (x.pedido||{}))ped[k]=(ped[k]||0)+(+x.pedido[k]||0)});
   const kgRolo=e.qtde>0?e.kg/e.qtde:0;const L=[];
   new Set([...Object.keys(e.cores||{}),...Object.keys(ped)]).forEach(k=>{const sem=(ped[k]||0)/(PREV_DIAS/7),livre=(e.cores[k]||0)-(cp.cores[k]||0);if(sem<=0)return;
@@ -823,17 +829,20 @@ function vEstoque(){
   const ks=D.cores.filter(k=>(k in e.cores)||cp.cores[k]),mxT=Math.max(1,...ks.map(k=>e.cores[k]||0));
   const corS=c=>c==null?'var(--mut)':c<1?'#ff8a65':c<2?'var(--warn)':'var(--ok)';
   let h=`<div class="tec-cab"><span>${esc(D.inv.aba)} · ${kg(e.kg)}</span><span>em estoque</span></div><div class="lgm">`;
+  const AG={},CH={};let agT=0;pendentes().forEach(x=>{const z=pzV(x);if(z&&z>limJan()){const f=faltaEnt(x);for(const k in f.cores){(AG[k]=AG[k]||[]).push([z,f.cores[k],x.cliente]);agT+=f.cores[k]}}});
+  D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f){const z=pzF(p);for(const k in f.cores)(CH[k]=CH[k]||[]).push([z,f.cores[k]])}});
+  const prox=k=>{const a=[...(CH[k]||[]).map(([z,n])=>`<span style="color:var(--ok)">chegam ${n0(n)}${z?' em '+dbr(z):''}</span>`),...(AG[k]||[]).sort((a,b)=>a[0].localeCompare(b[0])).map(([z,n,c])=>`${n0(n)} p/ ${dbr(z)} (${esc(c)})`)];return a.length?'<br>'+a.join(' · '):''};
   ks.forEach(k=>{const t=e.cores[k]||0,c=cp.cores[k]||0,l=t-c;
-    const sub=c?(l<0?`${n0(c)} encomendado${c>1?'s':''} · <span style="color:#ff8a65;font-weight:700">faltam ${n0(-l)}</span>`:`${n0(c)} encomendado${c>1?'s':''} · ${n0(l)} livre${l===1?'':'s'}`):'livre';
-    h+=`<div class="lgr">${lgPeca('rolo',COR_HEX[k]||'#888',34)}<div class="lgr-t"><b>${esc(k)}</b><small>${sub}</small></div><span class="lgr-q" style="${l<0?'color:#ff8a65':''}">${n0(t)}</span></div>`});
-h+=`</div><div class="lgr-tot"><span>Total ${n0(e.qtde)} · ${n0(cp.qtde)} encomendado${cp.qtde===1?'':'s'}</span><b style="color:${livreT<0?'#ff8a65':'var(--gold,#c9a24d)'}">${livreT<0?'faltam '+n0(-livreT):n0(livreT)+' livres'}</b></div>`;
+    const sub=c?(l<0?`${n0(c)} encomendado${c>1?'s':''} · <span style="color:#ff8a65;font-weight:700">faltam ${n0(-l)}</span>`:`${n0(c)} encomendado${c>1?'s':''} · ${n0(l)} livre${l===1?'':'s'}`):'livre';const nx=prox(k);
+    h+=`<div class="lgr">${lgPeca('rolo',COR_HEX[k]||'#888',34)}<div class="lgr-t"><b>${esc(k)}</b><small>${sub}${nx}</small></div><span class="lgr-q" style="${l<0?'color:#ff8a65':''}">${n0(t)}</span></div>`});
+h+=`</div><div class="lgr-tot"><span>Total ${n0(e.qtde)} · ${n0(cp.qtde)} encomendado${cp.qtde===1?'':'s'}${agT?` · ${n0(agT)} agendado${agT>1?'s':''}`:''}</span><b style="color:${livreT<0?'#ff8a65':'var(--gold,#c9a24d)'}">${livreT<0?'faltam '+n0(-livreT):n0(livreT)+' livres'}</b></div>`;
   h+=prevCard(false)+'<div style="display:none">';
   h+=`</div><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fRetirada()">+ Retirada</button><button class="btn sec" style="margin:0" onclick="fFornecedor()">+ Pedido fornecedor</button></div><button class="btn" style="margin-top:10px" onclick="ir('sugestao')">📈 Sugestão de pedido ao fornecedor</button>`;
   const ab=D.inv.pedidos.filter(p=>!p.dataEntrega);
   h+=`<div class="k" style="margin:16px 4px 6px">Pedidos ao fornecedor</div>`;
   const cam={};let ct=0;D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)for(const k in f.cores){cam[k]=(cam[k]||0)+f.cores[k];ct+=f.cores[k]}});
   if(ct)h+=`<div class="card alert"><b>A caminho do fornecedor: ${n0(ct)} rolos</b><div class="mut" style="font-size:13px">${Object.entries(cam).map(([k,n])=>n+' '+k).join(' · ')}</div></div>`;
-  D.inv.pedidos.slice().reverse().forEach(p=>{const i=D.inv.pedidos.indexOf(p);h+=`<button class="item" onclick="fReceber(${i})"><div class="row sp"><b>${esc(p.protocolo)} · ${dbr(p.data)}</b><span class="pill ${p.dataEntrega&&!faltaF(p)?'ok':'pe'}">${p.dataEntrega?(faltaF(p)?'Falta chegar':'Chegou '+dbr(p.dataEntrega)):'Aguardando'}</span></div><div class="mut" style="font-size:13px">${n0(p.qtdPedido)} rolos pedidos · ${n0(p.qtdEntregue)} recebidos${p.kgEntregue?' · '+kg(p.kgEntregue):''}</div>${p.dataEntrega&&faltaF(p)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta chegar: ${faltaTxt(faltaF(p))}</div>`:''}</button>`});
+  D.inv.pedidos.slice().reverse().forEach(p=>{const i=D.inv.pedidos.indexOf(p);h+=`<button class="item" onclick="fReceber(${i})"><div class="row sp"><b>${esc(p.protocolo)} · ${dbr(p.data)}</b><span class="pill ${p.dataEntrega&&!faltaF(p)?'ok':'pe'}">${p.dataEntrega?(faltaF(p)?(pzF(p)?'Resto chega '+dbr(pzF(p)):'Falta chegar'):'Chegou '+dbr(p.dataEntrega)):(pzF(p)?'Chega '+dbr(pzF(p)):'Aguardando')}</span></div><div class="mut" style="font-size:13px">${n0(p.qtdPedido)} rolos pedidos · ${n0(p.qtdEntregue)} recebidos${p.kgEntregue?' · '+kg(p.kgEntregue):''}</div>${p.dataEntrega&&faltaF(p)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta chegar: ${faltaTxt(faltaF(p))}</div>`:''}</button>`});
   if(!D.inv.pedidos.length)h+='<p class="mut">Nenhum pedido.</p>';
   const rt=(D.inv.retiradas||[]).slice().reverse().slice(0,15);
   h+=`<div class="k" style="margin:16px 4px 6px">Últimas retiradas</div>`+rt.map(x=>x.baixa?`<div class="item" style="opacity:.7"><div class="row sp"><b>${esc(x.cliente)}</b><span class="pill">Baixa da encomenda</span></div><div class="mut" style="font-size:13px">${dbr(x.data)} · ${n0(x.qtdEntregue)} rolos</div></div>`:itemV(x)).join('');
@@ -849,10 +858,11 @@ function projetar(){const S=sugestao(),tot=S.linhas.reduce((a,l)=>a+l.q,0);
 function fFornecedor(cores){
   open_(`<h2>Pedido ao fornecedor</h2><p class="mut">Lança no bloco Pedido Solicitado do ${esc(D.inv.aba)}</p>
   <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${D.padrao.custoKg||''}"></div></div>
+  <label>Previsão de chegada</label><input id="fch" type="date">
   <div class="card" style="margin-top:10px"><div class="row sp"><div><div class="k">Projeção do pedido</div><div class="mut" style="font-size:12px">Estoque + entregas recentes + prazo do fornecedor</div></div><button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="projetar()">📈 Calcular</button></div>
   <div class="row" style="gap:8px;margin-top:8px;font-size:13px"><span class="mut">Próximo pedido em</span><select id="fciclo" style="width:auto" onchange="SG.ciclo=+this.value;projetar()">${[3,5,7,10,14].map(d=>`<option value="${d}" ${d===SG.ciclo?'selected':''}>${d} dias</option>`).join('')}</select></div><div id="fproj"></div></div>
   <label>Rolos por cor</label>${coresInput('fc',cores)}<p class="mut" id="fres"></p>
-  <button class="btn" onclick="acao('pedidoFornecedor',{data:val('fdt'),preco:num(val('fpk')),cores:lerCores('fc')})">Salvar pedido</button>`);
+  <button class="btn" onclick="(()=>{const d=val('fdt'),ch=val('fch');acao('pedidoFornecedor',{data:d,preco:num(val('fpk')),cores:lerCores('fc')});if(ch)acao('prazoEntrega',{chave:'F|'+d,data:ch},false)})()">Salvar pedido</button>`);
   const up=()=>{const t=Object.values(lerCores('fc')).reduce((a,b)=>a+b,0),k=t*D.padrao.kgRolo;$('#fres').textContent=`${t} rolos ≈ ${kg(k)} · fornecedor disponível ${kg(D.credito.disponivel)}`+(k>D.credito.disponivel?' ⚠️ passa do limite do fornecedor':'')};
   $('#fc').addEventListener('input',up);up();
 }
@@ -867,7 +877,7 @@ function sChegada(i){const p=D.inv.pedidos[i],P={linha:p.linha,data:val('fdt'),d
   acao('receberFornecedor',P)}
 function fReceber(i,resto){
   const p=D.inv.pedidos[i];NFV=null;FRESTO=!!resto;const ff=faltaF(p);
-  open_(`<h2>${resto?'Restante':'Chegada'} · ${esc(p.protocolo)}</h2><p class="mut">Pedido de ${dbr(p.data)} · ${n0(p.qtdPedido)} rolos${p.dataEntrega?' · já chegaram '+n0(p.qtdEntregue):''}</p>${!resto&&p.dataEntrega&&ff?`<div class="card alert"><b>Falta chegar: ${faltaTxt(ff)}</b><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fReceber(${i},true)">Receber o restante</button><button class="btn sec" style="margin:0" onclick="(async()=>{if(await pergunta('Encerrar? O que falta não vem mais.'))acao('encerrarFornecedor',{linha:${p.linha}})})()">Encerrar</button></div></div>`:''}
+  open_(`<h2>${resto?'Restante':'Chegada'} · ${esc(p.protocolo)}</h2><p class="mut">Pedido de ${dbr(p.data)} · ${n0(p.qtdPedido)} rolos${p.dataEntrega?' · já chegaram '+n0(p.qtdEntregue):''}</p>${ff||!p.dataEntrega?`<div class="row" style="gap:8px;margin:6px 0;align-items:center"><span class="mut" style="font-size:13px">Previsão de chegada</span><input type="date" style="width:auto;margin:0" value="${pzF(p)}" onchange="acao('prazoEntrega',{chave:'F|${p.data}',data:this.value},false)"></div>`:''}${!resto&&p.dataEntrega&&ff?`<div class="card alert"><b>Falta chegar: ${faltaTxt(ff)}</b><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fReceber(${i},true)">Receber o restante</button><button class="btn sec" style="margin:0" onclick="(async()=>{if(await pergunta('Encerrar? O que falta não vem mais.'))acao('encerrarFornecedor',{linha:${p.linha}})})()">Encerrar</button></div></div>`:''}
   <div class="card" style="margin-top:10px"><div class="row sp"><div><div class="k">Nota fiscal do fornecedor</div><div class="mut" style="font-size:12px" id="nfres">Foto ou PDF da nota: preenche os quilos e a data de faturamento</div></div><label class="btn" style="width:auto;margin:0;padding:10px 12px;cursor:pointer">📄 Ler nota<input type="file" accept="image/*,application/pdf" style="display:none" onchange="lerNF(this.files[0]);this.value=''"></label></div></div>
   <label>Data que chegou</label><input id="fdt" type="date" value="${resto?hoje():(p.dataEntrega||hoje())}">
   <label>${resto?'Rolos que chegaram agora':'Rolos recebidos por cor'}</label>${coresInput('fc',resto?ff.cores:(p.qtdEntregue?p.entregue:p.pedido))}
@@ -933,7 +943,7 @@ function sugestao(){
   // consumo semanal por cor (média e variação)
   const sem={};cores.forEach(k=>sem[k]=Array(W).fill(0));
   L.forEach(e=>{const w=Math.min(W-1,Math.floor(difD(hoje(),e.data)/7));for(const k in e.cores)if(sem[k])sem[k][w]+=e.cores[k]});
-  const cobrir=SG.ciclo+ltMax,z=1,cp=comprometido(),est=D.inv.estoque.cores,cam={};
+  const cobrir=SG.ciclo+ltMax,z=1,cp=comprometido(true),est=D.inv.estoque.cores,cam={};
   D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)for(const k in f.cores)cam[k]=(cam[k]||0)+f.cores[k]});
   const linhas=cores.map(k=>{const v=sem[k],mu=v.reduce((a,b)=>a+b,0)/W,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mu)*(b-mu),0)/W);
     const prev=mu/7*cobrir,seg=z*sd*Math.sqrt(cobrir/7),r=Math.max(conf[k],0);
