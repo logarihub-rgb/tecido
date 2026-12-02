@@ -171,6 +171,7 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
 @media (prefers-contrast:more){:root{--mut:#c4b9a3;--line:#4a443a}}
 .hero .bar{background:#00000026!important}.hero .bar i{background:#120f0a!important}.hero .big{font-size:40px!important}.hero .mid{font-family:Inter,system-ui,sans-serif!important;font-weight:800}
 .lgr{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid rgb(255 255 255/.05)}.lgr .lg-ic{width:34px!important;height:34px!important;flex:0 0 34px}.lgr-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.lgr-t b{font-size:15px;font-weight:600}.lgr-t small{font-size:12px;color:var(--mut)}.lgr-q{font:800 22px Inter,sans-serif;font-variant-numeric:tabular-nums}.lgr-tot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut);margin:8px 4px 14px}.lgr-tot b{font-size:14px}
+.pls-r{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,62px);align-items:center;padding:8px 0;border-bottom:1px solid rgb(255 255 255/.05)}.pls-r>b{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}.pls-h{font-size:11px;color:var(--mut);padding-top:0}.pls-h>span{text-align:right;line-height:1.2}.pls-h>span:first-child{text-align:left}.pls-c{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600}.pls-c i{width:11px;height:11px;border-radius:50%;border:1px solid rgb(255 255 255/.25)}.pls-n{font-size:11px;color:var(--mut);margin-top:2px}.pls-p{margin-top:12px;padding:10px 12px;border:1px solid rgb(201 162 77/.35);border-radius:10px;display:flex;flex-direction:column;gap:2px}.pls-p small{font-size:12px;color:var(--mut)}.pls-p b{font-size:15px;color:var(--gold,#c9a24d)}
 </style>
 </head>
 <body>
@@ -823,6 +824,17 @@ function prevCard(curto){let P;try{P=previsao()}catch(e){return''}if(!P.L.length
   else h+=`<div class="mut" style="font-size:13px;margin-top:4px">O estoque livre cobre mais de ${PREV_SEM} semanas em todas as cores.</div>`;
   if(!curto)h+=`<table style="margin-top:8px"><tr><th>Cor</th><th>Livre</th><th>Por semana</th><th>Dura</th><th>Pedir</th></tr>${P.L.map(x=>`<tr><td><span class="dot" style="background:${COR_HEX[x.cor]||'#888'}"></span> ${esc(x.cor)}</td><td>${n0(x.livre)}</td><td>${x.sem.toFixed(1).replace('.',',')}</td><td style="color:${x.cob<1?'var(--bad)':x.cob<2?'var(--warn)':'var(--ink)'}">${x.cob<0?'falta':x.cob.toFixed(1).replace('.',',')+' sem'}</td><td style="font-weight:700">${x.sug||'—'}</td></tr>`).join('')}</table><div class="mut" style="font-size:12px;margin-top:6px">Ritmo dos pedidos dos últimos ${PREV_DIAS} dias. O pedido deixa ${PREV_SEM} semanas de estoque livre por cor.</div>`;
   return h+'</div>'}
+function planoSemanas(){const H=hoje(),dd=n=>{const d=new Date(H+'T12:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+  const fim=[dd(6),dd(13),dd(20)],sem=z=>z<=fim[0]?0:z<=fim[1]?1:z<=fim[2]?2:-1,e=D.inv.estoque.cores,M={};
+  const m=k=>M[k]||(M[k]={sai:[0,0,0],ent:[0,0,0],nota:[]});
+  pendentes().forEach(x=>{const z=pzV(x)||H,w=sem(z);if(w<0)return;const f=faltaEnt(x);for(const k in f.cores){m(k).sai[w]+=f.cores[k];m(k).nota.push([z,`${n0(f.cores[k])} ${esc(x.cliente)} dia ${dbr(z).slice(0,2)}`])}});
+  D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(!f)return;const z=pzF(p),w=z?sem(z):0;if(w<0)return;for(const k in f.cores){m(k).ent[w]+=f.cores[k];m(k).nota.push([z||H,`<span style="color:var(--ok)">chegam ${n0(f.cores[k])}${z?' dia '+dbr(z).slice(0,2):' (sem data)'}</span>`])}});
+  const ks=D.cores.filter(k=>(e[k]||0)||M[k]);if(!ks.length)return '';const ped=[];
+  let h=`<div class="card pls"><div class="k">Plano por semana</div><div class="mut" style="font-size:12px;margin-bottom:8px">Sobra de rolos depois das entregas de cada semana</div>
+  <div class="pls-r pls-h"><span>Cor</span><span>Esta<br><small>${dbr(H)}–${dbr(fim[0])}</small></span><span>Próxima<br><small>até ${dbr(fim[1])}</small></span><span>Outra<br><small>até ${dbr(fim[2])}</small></span></div>`;
+  ks.forEach(k=>{const x=M[k]||{sai:[0,0,0],ent:[0,0,0],nota:[]};let sd=e[k]||0;const v=[0,1,2].map(i=>sd=sd+x.ent[i]-x.sai[i]);const mn=Math.min(0,...v);if(mn<0)ped.push(`${esc(k)} ${n0(-mn)}`);
+    h+=`<div class="pls-r"><div style="min-width:0"><div class="pls-c"><i style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)}</div>${x.nota.length?`<div class="pls-n">${x.nota.sort((a,b)=>a[0].localeCompare(b[0])).map(a=>a[1]).join(' · ')}</div>`:''}</div>${v.map(n=>`<b style="${n<0?'color:#ff8a65':''}">${n<0?'−'+n0(-n):n0(n)}</b>`).join('')}</div>`});
+  h+=`<div class="pls-p"><small>Pedir ao fornecedor</small><b>${ped.length?ped.join(' · '):'Nada por enquanto'}</b><small>${ped.length?'para não faltar até '+dbr(fim[2]):'o estoque cobre as 3 semanas'}</small></div></div>`;return h}
 function vEstoque(){
   const e=D.inv.estoque,cp=comprometido(),livreT=e.qtde-cp.qtde;
   let P;try{P=previsao()}catch(e){P={L:[]}}const PC={};P.L.forEach(x=>PC[x.cor]=x);
@@ -836,7 +848,7 @@ function vEstoque(){
     const sub=c?(l<0?`${n0(c)} encomendado${c>1?'s':''} · <span style="color:#ff8a65;font-weight:700">faltam ${n0(-l)}</span>`:`${n0(c)} encomendado${c>1?'s':''} · ${n0(l)} livre${l===1?'':'s'}`):'livre';const nx=prox(k);
     h+=`<div class="lgr">${lgPeca('rolo',COR_HEX[k]||'#888',34)}<div class="lgr-t"><b>${esc(k)}</b><small>${sub}${nx}</small></div><span class="lgr-q" style="${l<0?'color:#ff8a65':''}">${n0(t)}</span></div>`});
 h+=`</div><div class="lgr-tot"><span>Total ${n0(e.qtde)} · ${n0(cp.qtde)} encomendado${cp.qtde===1?'':'s'}${agT?` · ${n0(agT)} agendado${agT>1?'s':''}`:''}</span><b style="color:${livreT<0?'#ff8a65':'var(--gold,#c9a24d)'}">${livreT<0?'faltam '+n0(-livreT):n0(livreT)+' livres'}</b></div>`;
-  h+=prevCard(false)+'<div style="display:none">';
+  h+=planoSemanas();h+=prevCard(false)+'<div style="display:none">';
   h+=`</div><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fRetirada()">+ Retirada</button><button class="btn sec" style="margin:0" onclick="fFornecedor()">+ Pedido fornecedor</button></div><button class="btn" style="margin-top:10px" onclick="ir('sugestao')">📈 Sugestão de pedido ao fornecedor</button>`;
   const ab=D.inv.pedidos.filter(p=>!p.dataEntrega);
   h+=`<div class="k" style="margin:16px 4px 6px">Pedidos ao fornecedor</div>`;
