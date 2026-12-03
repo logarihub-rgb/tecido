@@ -300,11 +300,13 @@ let CARR=false,RAW=null,EXT=null,FILA=[],PEDE_EXT=false;
 const EK=()=>'tec_ext_'+PIN;
 function extLocal(){if(EXT)return EXT;try{EXT=JSON.parse(getStore(EK())||'null')}catch(e){EXT=null}return EXT}
 async function carregar(force){if(CARR)return;CARR=true;sync(true);if(!D)loading(true);
-  try{const ex=extLocal();const r=await call('dados',{force:!!force,ev:ex?ex.versao:''},true);setD(r.data);if(force)toast('Atualizado')}
+  try{const ex=extLocal(),t0=Date.now();const r=await call('dados',{force:!!force,ev:ex?ex.versao:''},true);FEITOS=FEITOS.filter(f=>f.t>t0);setD(r.data);if(FEITOS.length&&!FILA.length)setTimeout(()=>carregar(),1500);if(force)toast('Atualizado')}
   catch(e){if(/PIN/.test(e.message)){store('tec_pin');store(CK());store(EK());location.reload();return}if(!D)toast(e.message);else if(force)toast('Sem sinal — usando os dados do celular')}
   finally{CARR=false;sync(FILA.length>0);loading(false);if(FILA.length)processaFila()}}
 // dados = o que veio do servidor (RAW) + extrato dos meses fechados + lançamentos ainda não enviados
-function monta(){const ex=extLocal();D=JSON.parse(JSON.stringify(RAW));D.vendas=D.vendas.concat(ex?JSON.parse(JSON.stringify(ex.vendas)):[]);FILA.forEach(it=>{try{aplica(it.a,it.p)}catch(e){}})}
+// FEITOS = já gravados no servidor, mas que ainda não vieram nos dados (o servidor responde na hora e os dados vêm logo depois)
+let FEITOS=[];function guardaFeito(it,r){if(it&&r&&r.ok&&!r.data)FEITOS.push(Object.assign({t:Date.now()},it))}
+function monta(){const ex=extLocal();D=JSON.parse(JSON.stringify(RAW));D.vendas=D.vendas.concat(ex?JSON.parse(JSON.stringify(ex.vendas)):[]);FEITOS.concat(FILA).forEach(it=>{try{aplica(it.a,it.p)}catch(e){}})}
 function setD(d,doCache){
   if(d.extrato){EXT=d.extrato;store(EK(),JSON.stringify(EXT))}delete d.extrato;
   RAW=d;if(!doCache)store(CK(),JSON.stringify(RAW));monta();
@@ -329,13 +331,13 @@ function bombeia(){if(!navigator.onLine){sync(FILA.length>0);return}
       if(e&&/Sem conexão/.test(e.message)){sync(FILA.length>0);return}
       await feito(it.id,r||{ok:false,erro:e.message});bombeia()})});
   sync(FILA.length>0)}
-async function feito(id,r){FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
+async function feito(id,r){guardaFeito(FILA.find(x=>x.id===id),r);FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
 function fimItem(r){LOTE++;
-  if(r.ok){toast(r.msg||'Salvo');if(r.data&&!FILA.length)setD(r.data);else{monta();render()}}else{toast('Não salvou: '+r.erro);monta();render()}
-  if(!FILA.length){sync(false);if(LOTE>1)setTimeout(()=>carregar(),400);LOTE=0}}
-if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='feito'){FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
+  if(r.ok){toast(r.msg||'Salvo');if(r.data&&!FILA.length){FEITOS=[];setD(r.data)}else{monta();render()}}else{toast('Não salvou: '+r.erro);monta();render()}
+  if(!FILA.length){sync(false);if(LOTE>1||FEITOS.length)setTimeout(()=>carregar(),300);LOTE=0}}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='feito'){guardaFeito(FILA.find(x=>x.id===m.id),m);FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
 window.addEventListener('online',()=>{if(FILA.length)processaFila();carregar()});
-function acao(action,p,fechar=true){const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:action,p,pin:PIN,api:API};FILA.push(it);idbOp('readwrite',st=>st.put(it)).catch(()=>{});
+function acao(action,p,fechar=true){if(p&&typeof p==='object')p._sd=1;const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:action,p,pin:PIN,api:API};FILA.push(it);idbOp('readwrite',st=>st.put(it)).catch(()=>{});
   if(fechar)close_();monta();render();toast(navigator.onLine?'Salvando…':'Salvo no celular · envia quando tiver sinal');processaFila()}
 function vFila(){if(!FILA.length)return'';return`<div class="fila"><span>${FILA.length} lançamento${FILA.length>1?'s':''} ${navigator.onLine?'sendo enviado…':'aguardando sinal (já está salvo no celular)'}</span>${navigator.onLine?`<button onclick="processaFila()">Enviar agora</button>`:''}</div>`}
 // aplica o lançamento na tela na hora, mesmo sem sinal
@@ -585,12 +587,12 @@ function reduzir(file){return new Promise((res,rej)=>{const img=new Image();img.
   document.addEventListener('input',e=>{const t=e.target;if(!eh(t))return;if(t._skip){t._skip=0;return}
     const d=t.value.replace(/\D/g,'').replace(/^0+/,'').slice(0,5);t.value=!d?'':d.length<3?'0,'+d.padStart(2,'0'):d.slice(0,-2)+','+d.slice(-2)},true)})();
 function lerRolo(z,i){ROLOS.push({thumb:z.thumb,b64:z.b64,kg:'',cor:'',st:'fila',tent:0});desenhaRolos(i);camThumbs();processaOCR(i)}
-let OCR_ON=0;const OCR_MAX=6;
+let OCR_ON=0,OCR_PAUSA=0;const OCR_MAX=3;
 function processaOCR(i){while(OCR_ON<OCR_MAX&&ROLOS.some(x=>x.st==='fila')){OCR_ON++;ocrWorker(i)}}
 async function ocrWorker(i){let r;
   while((r=ROLOS.find(x=>x.st==='fila'))){r.st='lendo';desenhaRolos(i);camThumbs();
-    for(;;){r.tent++;try{const res=await post('ocr',{img:r.b64,foto:r.foto||''});const o=res.r||{};if(o.foto)r.foto=o.foto;if(o.cor&&!r.cor)r.cor=o.cor;if(o.kg){r.kg=o.kg;r.st='ok';break}throw new Error(o.erro||'Não achei o peso')}
-      catch(e){if(r.tent<3){await new Promise(z=>setTimeout(z,800+Math.random()*700));continue}r.st='ver';r.err=e.message;break}}
+    for(;;){r.tent++;try{while(Date.now()<OCR_PAUSA)await new Promise(z=>setTimeout(z,300));const res=await post('ocr',{img:r.b64,foto:r.foto||''});const o=res.r||{};if(o.foto)r.foto=o.foto;if(o.cor&&!r.cor)r.cor=o.cor;if(o.kg){r.kg=o.kg;r.st='ok';break}throw new Error(o.erro||'Não achei o peso')}
+      catch(e){const lim=/rate limit/i.test(e.message);if(lim)OCR_PAUSA=Math.max(OCR_PAUSA,Date.now()+2500+Math.random()*1500);if(r.tent<(lim?10:3)){await new Promise(z=>setTimeout(z,lim?600:800+Math.random()*700));continue}r.st='ver';r.err=lim?'O Google segurou a leitura agora. Digite o peso ou toque em ↻.':e.message;break}}
     desenhaRolos(i);camThumbs()}
   OCR_ON--;if(!OCR_ON)fimLeitura()}
 async function addFotos(files,i){for(const f of [...files]){try{lerRolo(await reduzir(f),i)}catch(e){toast('Foto inválida')}}}
