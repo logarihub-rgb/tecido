@@ -1,4 +1,4 @@
-const C='tecido-v24';
+const C='tecido-v25';
 const ARQ=['./','index.html','manifest.json','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(ARQ.map(x=>new Request(x,{cache:'reload'})))));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x.startsWith('tecido-')).map(x=>caches.delete(x)))));self.clients.claim()});
@@ -15,14 +15,17 @@ function idb(){return new Promise((ok,er)=>{const r=indexedDB.open('tecido',1);r
 function todos(db){return new Promise((ok,er)=>{const r=db.transaction('fila').objectStore('fila').getAll();r.onsuccess=()=>ok(r.result||[]);r.onerror=()=>er(r.error)})}
 function apaga(db,id){return new Promise(ok=>{const tx=db.transaction('fila','readwrite');tx.objectStore('fila').delete(id);tx.oncomplete=ok;tx.onerror=ok})}
 async function avisa(m){const cs=await self.clients.matchAll({includeUncontrolled:true,type:'window'});cs.forEach(c=>c.postMessage(m))}
+function chave(it){const p=it.p||{},a=it.a;if(/^(salvarPedido|novaRetirada)$/.test(a)&&!p.linha)return 'novo';if(/^(pedidoFornecedor|lancarCredito|nfRegistrar|salvarCliente|excluirEmpresa)$/.test(a))return 'novo';
+  if(p.aba&&p.linha)return p.aba+'|'+p.linha;if(p.linha)return a+'|'+p.linha;if(p.chave)return p.chave;if(p.cliente)return p.cliente+'|'+(p.data||'');return a}
+// envia até 4 lançamentos ao mesmo tempo; os do mesmo pedido seguem na ordem
 async function envia(){
-  const db=await idb(),itens=await todos(db);
-  for(const it of itens){
-    const res=await fetch(it.api,{method:'POST',body:JSON.stringify({pin:it.pin,action:it.a,p:Object.assign({},it.p,{_id:it.id})})});
-    const r=await res.json();
-    await apaga(db,it.id);
-    await avisa({tipo:'feito',id:it.id,ok:!!r.ok,msg:r.msg,erro:r.erro,data:r.ok?r.data:null});
-  }
+  const db=await idb(),itens=(await todos(db)).sort((a,b)=>String(a.id)<String(b.id)?-1:1),G={};
+  itens.forEach(it=>{const k=chave(it);(G[k]=G[k]||[]).push(it)});
+  const grupos=Object.values(G);let i=0,falhou=false;
+  async function corre(g){for(const it of g){try{const res=await fetch(it.api,{method:'POST',body:JSON.stringify({pin:it.pin,action:it.a,p:Object.assign({},it.p,{_id:it.id})})});
+      const r=await res.json();await apaga(db,it.id);await avisa({tipo:'feito',id:it.id,ok:!!r.ok,msg:r.msg,erro:r.erro,data:r.ok?r.data:null})}catch(e){falhou=true;return}}}
+  await Promise.all(Array.from({length:Math.min(4,grupos.length)},async()=>{while(i<grupos.length)await corre(grupos[i++])}));
+  if(falhou)throw new Error('sem rede');
 }
 self.addEventListener('sync',e=>{if(e.tag==='fila')e.waitUntil(envia())});
 // avisos no celular: o servidor só "cutuca"; aqui buscamos o texto e mostramos
