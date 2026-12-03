@@ -174,6 +174,7 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
 .pls-r{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,62px);align-items:center;padding:8px 0;border-bottom:1px solid rgb(255 255 255/.05)}.pls-r>b{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}.pls-h{font-size:11px;color:var(--mut);padding-top:0}.pls-h>span{text-align:right;line-height:1.2}.pls-h>span:first-child{text-align:left}.pls-c{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600}.pls-c i{width:11px;height:11px;border-radius:50%;border:1px solid rgb(255 255 255/.25)}.pls-n{font-size:11px;color:var(--mut);margin-top:2px}.pls-p{margin-top:12px;padding:10px 12px;border:1px solid rgb(201 162 77/.35);border-radius:10px;display:flex;flex-direction:column;gap:2px}.pls-p small{font-size:12px;color:var(--mut)}.pls-p b{font-size:15px;color:var(--gold,#c9a24d)}
 .ge-h{display:flex;justify-content:space-between;align-items:baseline;margin:16px 4px 6px;font-size:13.5px;font-weight:700}.ge-h small{font-weight:400;color:var(--mut);font-size:12px}.ge-i{border-left:3px solid;margin-bottom:6px}.ge-i .item{margin:0}.ge-f{background:rgb(255 255 255/.04);border-radius:10px;padding:9px 12px;margin:2px 0 6px;font-size:13px}.ge-f summary{cursor:pointer;color:var(--mut);list-style:none}.ge-f summary::before{content:'▸ ';}.ge-f[open] summary::before{content:'▾ '}.ge-c{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}.ge-c i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.ge-ch{font-size:11.5px;color:var(--ok);margin-top:5px}
 .ge-i{display:flex;align-items:stretch}.ge-i .item{flex:1;min-width:0}.ge-ck{flex:0 0 40px;background:transparent;border:0;color:#15130f;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;position:relative}.ge-ck::before{content:'';position:absolute;width:20px;height:20px;border-radius:6px;border:1.5px solid rgb(255 255 255/.3);z-index:-1}.ge-i.on .ge-ck::before{background:var(--gold,#c9a24d);border-color:var(--gold,#c9a24d)}.ge-ck{z-index:0}.ge-i.on .ge-ck{color:#15130f}.ge-i.on .item{outline:1px solid var(--gold,#c9a24d)}.selbar{position:sticky;bottom:84px;z-index:5;margin-top:12px;background:#211d16;border:1px solid rgb(201 162 77/.45);border-radius:12px;padding:10px 12px}.selx{background:transparent;border:1px solid rgb(201 162 77/.5);color:var(--gold,#c9a24d);border-radius:7px;padding:2px 8px;font-size:11px;margin-left:6px}
+.ge-d{margin:16px 0 6px;padding:10px 12px;background:#211d16;border:1px solid;border-radius:10px;font-size:14px}.ge-d small{color:var(--mut);font-size:12px}.ge-b{flex:1;min-width:0}.ge-mv{display:flex;gap:6px;padding:6px 8px 8px;align-items:center}.ge-mv button{flex:0 0 auto;background:transparent;border:1px solid rgb(255 255 255/.2);color:inherit;border-radius:8px;padding:5px 9px;font-size:12px}.ge-mv input{flex:1;margin:0;padding:5px 6px;font-size:12px;min-width:0;height:auto}
 </style>
 </head>
 <body>
@@ -465,21 +466,42 @@ function itemV(x){
   <div class="row sp mut" style="font-size:13px;margin-top:3px"><span>${dbr(x.data)} · ${x.tipo==='pronta'?'<span class="pill pe" style="font-size:10px">Pronta entrega</span> '+esc(codCompra(x)):esc(x.protocolo)} · ${n0(qt)} rolos</span><span>${fal>0.01&&fal<val-0.01?'falta '+brl(fal):brl(val)}</span></div>${x.dataEntrega&&faltaEnt(x)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta entregar: ${faltaTxt(faltaEnt(x))}</div>`:''}</button>`;
 }
 let SEL=new Set();function selV(i){SEL.has(i)?SEL.delete(i):SEL.add(i);render()}
-function barraSel(){if(!SEL.size)return '';const T=todas(),st=Object.assign({},D.inv.estoque.cores);let r=0,n=0;SEL.forEach(i=>{const x=T[i],f=x&&faltaEnt(x);if(!f)return;n++;for(const k in f.cores){st[k]=(st[k]||0)-f.cores[k];r+=f.cores[k]}});
-  const ks=D.cores.filter(k=>st[k]);return `<div class="selbar"><div class="row sp" style="font-size:12px;color:var(--mut)"><span>${n} pedido${n===1?'':'s'} · ${n0(r)} rolos</span><span>Fica no estoque <button class="selx" onclick="SEL.clear();render()">Limpar</button></span></div><div class="ge-c">${ks.map(k=>`<span><i style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)} <b style="${st[k]<0?'color:#ff8a65':''}">${st[k]<0?'faltam '+n0(-st[k]):n0(st[k])}</b></span>`).join('')}</div></div>`}
-function gruposEntrega(l){const H=hoje(),dd=n=>{const d=new Date(H+'T12:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)},lim=[H,dd(6),dd(13)];
-  const bk=z=>z<=lim[0]?0:z<=lim[1]?1:z<=lim[2]?2:3,ent=l.filter(x=>faltaEnt(x)),resto=l.filter(x=>!faltaEnt(x)),B=[[],[],[],[]];
-  ent.forEach(x=>B[bk(pzV(x)||H)].push(x));B.forEach(L=>L.sort((a,b)=>(pzV(a)||H).localeCompare(pzV(b)||H)));
-  const CH=[{},{},{},{}];D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(!f)return;const b=pzF(p)?bk(pzF(p)):0;for(const k in f.cores)CH[b][k]=(CH[b][k]||0)+f.cores[k]});
-  const T=[['Hoje · '+dbr(H),'#ff8a65'],['Esta semana · até '+dbr(lim[1]),'#c9a24d'],['Próxima semana · até '+dbr(lim[2]),'#8a9cc9'],['Depois','#a89f8c']];
-  const st=Object.assign({},D.inv.estoque.cores);let h='';
-  B.forEach((L,b)=>{const ch=CH[b];for(const k in ch)st[k]=(st[k]||0)+ch[k];if(!L.length&&!Object.keys(ch).length)return;
-    h+=`<div class="ge-h" style="color:${T[b][1]}"><span>${T[b][0]}</span><small>${L.length} pedido${L.length===1?'':'s'}</small></div>`;
-    L.forEach(x=>{const ix=todas().indexOf(x),on=SEL.has(ix);h+=`<div class="ge-i${on?' on':''}" style="border-left-color:${T[b][1]}"><button class="ge-ck" onclick="selV(${ix})" aria-label="Selecionar">${on?'✓':''}</button>${itemV(x)}</div>`;const f=faltaEnt(x);for(const k in f.cores)st[k]=(st[k]||0)-f.cores[k]});
-    const ks=D.cores.filter(k=>st[k]),fal=ks.filter(k=>st[k]<0);
-    h+=`<details class="ge-f"><summary>Fica no estoque${fal.length?` · <b style="color:#ff8a65">falta ${fal.map(k=>esc(k)+' '+n0(-st[k])).join(', ')}</b>`:''}</summary><div class="ge-c">${ks.map(k=>`<span><i style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)} <b style="${st[k]<0?'color:#ff8a65':''}">${st[k]<0?'faltam '+n0(-st[k]):n0(st[k])}</b></span>`).join('')||'<span class="mut">Estoque zerado</span>'}</div>${Object.keys(ch).length?`<div class="ge-ch">inclui chegada: ${Object.entries(ch).map(([k,n])=>esc(k)+' '+n0(n)).join(' · ')}</div>`:''}</details>`});
+// ---- ENTREGAS POR DIA: carga do dia, adiar/adiantar e juntar pedidos numa carga ----
+const DSEMX=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+function somaDia(z,n){const d=new Date(z+'T12:00');do{d.setDate(d.getDate()+n)}while(d.getDay()===0);return d.toISOString().slice(0,10)}
+function diaTxt(z){const H=hoje(),d=new Date(z+'T12:00');let t=DSEMX[d.getDay()]+' '+dbr(z).slice(0,5);if(z===H)t+=' · hoje';else if(somaDia(H,1)===z&&new Date(H+'T12:00').getDay()!==6)t+=' · amanhã';return t}
+function moveEnt(i,n){const x=todas()[i],H=hoje();let z=somaDia(pzV(x)||H,n);if(z<H)z=H;acao('prazoEntrega',{chave:x.cliente+'|'+x.data,data:z},false)}
+function dataEnt(i,z){const x=todas()[i];acao('prazoEntrega',{chave:x.cliente+'|'+x.data,data:z||''},false)}
+function stHTML(st){const ks=D.cores.filter(k=>st[k]);return ks.map(k=>`<span><i style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)} <b style="${st[k]<0?'color:#ff8a65':''}">${st[k]<0?'faltam '+n0(-st[k]):n0(st[k])}</b></span>`).join('')||'<span class="mut">Estoque zerado</span>'}
+function selInfo(){const T=todas(),st=Object.assign({},D.inv.estoque.cores),tot={},L=[];let r=0;SEL.forEach(i=>{const x=T[i],f=x&&faltaEnt(x);if(!f)return;L.push(x);for(const k in f.cores){st[k]=(st[k]||0)-f.cores[k];tot[k]=(tot[k]||0)+f.cores[k];r+=f.cores[k]}});return {L,st,tot,r}}
+function barraSel(){if(!SEL.size)return '';const {L,st,r}=selInfo();
+  return `<div class="selbar"><div class="row sp" style="font-size:12px;color:var(--mut)"><span>${L.length} pedido${L.length===1?'':'s'} · ${n0(r)} rolos · fica no estoque:</span><button class="selx" onclick="SEL.clear();render()">Limpar</button></div><div class="ge-c">${stHTML(st)}</div><button class="btn" style="margin:10px 0 0;padding:10px" onclick="fCarga()">🚚 Juntar numa carga</button></div>`}
+function fCarga(){const {L,st,tot,r}=selInfo();if(!L.length)return toast('Marque os pedidos da carga');
+  open_(`<h2>Montar carga</h2><p class="mut" style="font-size:13px">${L.length} pedido${L.length===1?'':'s'} · ${n0(r)} rolos</p>
+  <div class="card" style="font-size:14px">${L.map(x=>`<div class="row sp" style="padding:3px 0;gap:8px"><b>${esc(x.cliente)}</b><span class="mut" style="font-size:12.5px;text-align:right">${faltaTxt(faltaEnt(x))}</span></div>`).join('')}
+  <div style="border-top:1px solid rgb(255 255 255/.1);margin-top:6px;padding-top:6px;font-size:13px">Total: ${Object.entries(tot).map(([k,n])=>esc(k)+' <b>'+n0(n)+'</b>').join(' · ')}</div></div>
+  <div class="k" style="margin:6px 2px">Fica no estoque</div><div class="ge-c" style="margin-bottom:10px">${stHTML(st)}</div>
+  <label>Dia da entrega</label><input id="fcd" type="date" value="${somaDia(hoje(),1)}">
+  <button class="btn" onclick="sCarga()">Marcar a entrega nesse dia</button>`)}
+function sCarga(){const z=val('fcd');if(!z)return toast('Escolha o dia');const {L}=selInfo();L.forEach(x=>acao('prazoEntrega',{chave:x.cliente+'|'+x.data,data:z},false));SEL.clear();close_();render();toast(L.length+' pedido'+(L.length===1?'':'s')+' na carga de '+diaTxt(z))}
+function gruposEntrega(l){const H=hoje(),ent=l.filter(x=>faltaEnt(x)),resto=l.filter(x=>!faltaEnt(x)),G={};
+  ent.forEach(x=>{const z=pzV(x),k=!z?'0sem':z<H?'1atr':'2'+z;(G[k]=G[k]||[]).push(x)});
+  const CH=[];D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)CH.push({z:pzF(p)||'',c:f.cores})});
+  const st=Object.assign({},D.inv.estoque.cores),usada=new Set();
+  const chega=lim=>{const c={};CH.forEach((x,i)=>{if(usada.has(i)||(x.z&&x.z>lim))return;usada.add(i);for(const k in x.c){st[k]=(st[k]||0)+x.c[k];c[k]=(c[k]||0)+x.c[k]}});return c};
+  let h='';
+  Object.keys(G).sort().forEach(k=>{const L=G[k].sort((a,b)=>a.cliente.localeCompare(b.cliente)),z=k[0]==='2'?k.slice(1):H;
+    const ch=chega(z),cor=k==='0sem'?'#a89f8c':(k==='1atr'||z===H)?'#ff8a65':'#c9a24d',tot={};let r=0;
+    L.forEach(x=>{const f=faltaEnt(x);for(const c in f.cores){tot[c]=(tot[c]||0)+f.cores[c];r+=f.cores[c];st[c]=(st[c]||0)-f.cores[c]}});
+    const tit=k==='0sem'?'Sem dia marcado':k==='1atr'?'Atrasados':diaTxt(z);
+    h+=`<div class="ge-d" style="border-color:${cor}66"><div class="row sp"><b style="color:${cor}">${tit}</b><small>${L.length} cliente${L.length===1?'':'s'} · <b>${n0(r)} rolos</b></small></div><div class="ge-c" style="margin-top:5px">${Object.entries(tot).map(([c,n])=>`<span><i style="background:${COR_HEX[c]||'#888'}"></i>${esc(c)} <b>${n0(n)}</b></span>`).join('')}</div></div>`;
+    L.forEach(x=>{const ix=todas().indexOf(x),on=SEL.has(ix);
+      h+=`<div class="ge-i${on?' on':''}" style="border-left-color:${cor}"><button class="ge-ck" onclick="selV(${ix})" aria-label="Selecionar">${on?'✓':''}</button><div class="ge-b">${itemV(x)}<div class="ge-mv"><button onclick="moveEnt(${ix},-1)">◀ adiantar</button><input type="date" value="${pzV(x)}" onchange="dataEnt(${ix},this.value)" aria-label="Dia da entrega"><button onclick="moveEnt(${ix},1)">adiar ▶</button></div></div></div>`});
+    const fal=D.cores.filter(c=>st[c]<0);
+    h+=`<details class="ge-f"><summary>Fica no estoque${fal.length?` · <b style="color:#ff8a65">falta ${fal.map(c=>esc(c)+' '+n0(-st[c])).join(', ')}</b>`:''}</summary><div class="ge-c">${stHTML(st)}</div>${Object.keys(ch).length?`<div class="ge-ch">inclui chegada: ${Object.entries(ch).map(([c,n])=>esc(c)+' '+n0(n)).join(' · ')}</div>`:''}</details>`});
   if(resto.length)h+=`<div class="ge-h" style="color:var(--mut)"><span>Entregues · falta receber</span><small>${resto.length}</small></div>`+resto.map(itemV).join('');
-  return `<div class="mut" style="font-size:12px;margin:10px 4px 0">Toque no quadradinho para simular a entrega e ver o estoque que fica.</div>`+h+barraSel()}
+  return `<div class="mut" style="font-size:12px;margin:10px 4px 0">Marque os pedidos no quadradinho para juntar numa carga e ver o estoque que fica.</div>`+h+barraSel()}
+
 function vVendas(){
   const ms=meses();
   if(['aberto','A entregar','A receber','Concluído'].indexOf(F.st)<0)F.st='aberto';
