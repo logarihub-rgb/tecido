@@ -318,12 +318,22 @@ async function filaInicia(){try{FILA=(await idbOp('readonly',st=>st.getAll()))||
 let ENV=false;
 async function processaFila(){if(!FILA.length)return;sync(true);
   if('serviceWorker' in navigator&&'SyncManager' in window){try{const reg=await navigator.serviceWorker.ready;await reg.sync.register('fila');return}catch(e){}}
-  if(ENV)return;ENV=true;
-  while(FILA.length){const it=FILA[0];let r;try{r=await call(it.a,Object.assign({},it.p,{_id:it.id}),true)}catch(e){if(/Sem conexão/.test(e.message))break;r={ok:false,erro:e.message}}await feito(it.id,r)}
-  ENV=false;sync(FILA.length>0)}
-async function feito(id,r){FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}
-  if(r.ok){toast(r.msg||'Salvo');if(r.data&&!FILA.length)setD(r.data);else{monta();render()}}else{toast('Não salvou: '+r.erro);monta();render()}if(!FILA.length)sync(false)}
-if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='feito'){FILA=FILA.filter(x=>x.id!==m.id);if(m.ok){toast(m.msg||'Salvo');if(m.data&&!FILA.length)setD(m.data);else{monta();render()}}else{toast('Não salvou: '+m.erro);monta();render()}if(!FILA.length)sync(false)}});
+  bombeia()}
+// envia vários lançamentos ao mesmo tempo (até 4); os do mesmo pedido continuam na ordem
+const PAR=4,ATIVOS=new Set();let LOTE=0;
+function chaveF(it){const p=it.p||{},a=it.a;if(/^(salvarPedido|novaRetirada)$/.test(a)&&!p.linha)return 'novo';if(/^(pedidoFornecedor|lancarCredito|nfRegistrar|salvarCliente|excluirEmpresa)$/.test(a))return 'novo';
+  if(p.aba&&p.linha)return p.aba+'|'+p.linha;if(p.linha)return a+'|'+p.linha;if(p.chave)return p.chave;if(p.cliente)return p.cliente+'|'+(p.data||'');return a}
+function bombeia(){if(!navigator.onLine){sync(FILA.length>0);return}
+  FILA.forEach((it,i)=>{if(ATIVOS.size>=PAR||ATIVOS.has(it.id))return;const k=chaveF(it);if(FILA.slice(0,i).some(o=>chaveF(o)===k))return;
+    ATIVOS.add(it.id);call(it.a,Object.assign({},it.p,{_id:it.id}),true).then(r=>({r}),e=>({e})).then(async({r,e})=>{ATIVOS.delete(it.id);
+      if(e&&/Sem conexão/.test(e.message)){sync(FILA.length>0);return}
+      await feito(it.id,r||{ok:false,erro:e.message});bombeia()})});
+  sync(FILA.length>0)}
+async function feito(id,r){FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
+function fimItem(r){LOTE++;
+  if(r.ok){toast(r.msg||'Salvo');if(r.data&&!FILA.length)setD(r.data);else{monta();render()}}else{toast('Não salvou: '+r.erro);monta();render()}
+  if(!FILA.length){sync(false);if(LOTE>1)setTimeout(()=>carregar(),400);LOTE=0}}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='feito'){FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
 window.addEventListener('online',()=>{if(FILA.length)processaFila();carregar()});
 function acao(action,p,fechar=true){const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:action,p,pin:PIN,api:API};FILA.push(it);idbOp('readwrite',st=>st.put(it)).catch(()=>{});
   if(fechar)close_();monta();render();toast(navigator.onLine?'Salvando…':'Salvo no celular · envia quando tiver sinal');processaFila()}
@@ -568,8 +578,14 @@ function sEntrega(i){if(precisaConferir())return;const x=todas()[i],p={aba:x.aba
   if(ROLOS.some(r=>r.st==='lendo'||r.st==='fila'))return toast('Espere terminar a leitura das fotos');
   if(ROLOS.length){p.rolos=rolosOk();p.fotos=fotosOk()}acao('registrarEntrega',p)}
 function reduzir(file){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const M=1600,sc=Math.min(1,M/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const thumb=(()=>{const t=document.createElement('canvas');const s2=96/Math.max(c.width,c.height);t.width=c.width*s2;t.height=c.height*s2;t.getContext('2d').drawImage(c,0,0,t.width,t.height);return t.toDataURL('image/jpeg',.7)})();res({b64:c.toDataURL('image/jpeg',.82).split(',')[1],thumb});URL.revokeObjectURL(img.src)};img.onerror=rej;img.src=URL.createObjectURL(file)})}
+// ---- PESO DO ROLO: ao tocar limpa o campo, abre o teclado de números e a vírgula entra sozinha (1956 = 19,56) ----
+(function(){const eh=t=>t&&t.classList&&t.classList.contains('kgm');
+  document.addEventListener('focusin',e=>{const t=e.target;if(!eh(t))return;t._old=t.value;t.value=''},true);
+  document.addEventListener('focusout',e=>{const t=e.target;if(!eh(t)||t.value||!t._old)return;t.value=t._old;t._skip=1;t.dispatchEvent(new Event('input',{bubbles:true}))},true);
+  document.addEventListener('input',e=>{const t=e.target;if(!eh(t))return;if(t._skip){t._skip=0;return}
+    const d=t.value.replace(/\D/g,'').replace(/^0+/,'').slice(0,5);t.value=!d?'':d.length<3?'0,'+d.padStart(2,'0'):d.slice(0,-2)+','+d.slice(-2)},true)})();
 function lerRolo(z,i){ROLOS.push({thumb:z.thumb,b64:z.b64,kg:'',cor:'',st:'fila',tent:0});desenhaRolos(i);camThumbs();processaOCR(i)}
-let OCR_ON=0;const OCR_MAX=3;
+let OCR_ON=0;const OCR_MAX=6;
 function processaOCR(i){while(OCR_ON<OCR_MAX&&ROLOS.some(x=>x.st==='fila')){OCR_ON++;ocrWorker(i)}}
 async function ocrWorker(i){let r;
   while((r=ROLOS.find(x=>x.st==='fila'))){r.st='lendo';desenhaRolos(i);camThumbs();
@@ -591,7 +607,7 @@ function conferir(j){if(j==null){j=ROLOS.findIndex(r=>!r.conf);if(j<0)j=0}const 
   <div style="display:block;padding:12px;background:#111">
    <div style="font-size:15px;margin-bottom:8px">${k?`Li <b>${kg(k)}</b>${r.cor?' · <b>'+esc(r.cor)+'</b>':''}. Está certo?`:'Não consegui ler o peso. Digite abaixo.'}</div>
    ${fora?'<div style="color:var(--bad);font-size:13px;margin-bottom:8px">⚠ Peso fora do normal (15 a 23 kg). Confira com atenção.</div>':''}
-   <div style="display:flex;gap:8px;padding:0;background:none"><select id="cfcor" style="flex:1"><option value="">Cor?</option>${D.cores.map(c=>`<option ${c===r.cor?'selected':''}>${c}</option>`).join('')}</select><input id="cfkg" inputmode="decimal" placeholder="kg" value="${k?String(k).replace('.',','):''}"></div>
+   <div style="display:flex;gap:8px;padding:0;background:none"><select id="cfcor" style="flex:1"><option value="">Cor?</option>${D.cores.map(c=>`<option ${c===r.cor?'selected':''}>${c}</option>`).join('')}</select><input id="cfkg" class="kgm" inputmode="numeric" placeholder="kg" value="${k?String(k).replace('.',','):''}"></div>
    <div style="display:flex;gap:8px;padding:0;margin-top:10px;background:none"><button class="btn sec" style="margin:0;flex:1" onclick="conferir(${Math.max(0,j-1)})">← Anterior</button><button class="btn sec" style="margin:0;flex:0 0 58px;font-size:20px" onclick="falaConf()" title="Falar">🎤</button><button class="btn" style="margin:0;flex:2" onclick="confOk()">✓ Certo · próxima</button></div>
    <div class="mut" style="font-size:12px;margin-top:6px">Se estiver errado, toque no 🎤 e fale (ex.: “Preto 19,10”) ou corrija à mão. Falar “certo” confirma.</div></div>`}
 function confOk(){const r=ROLOS[CJ],k=num(val('cfkg')),c=val('cfcor');if(!(k>0))return toast('Digite o peso');if(!c)return toast('Escolha a cor');
@@ -622,7 +638,7 @@ function falaRolos(i){falar(alts=>{const {p,txt}=melhor(alts);if(!p.length)retur
   p.forEach(x=>ROLOS.push({kg:x.kg,cor:x.cor,st:'ok',conf:true}));desenhaRolos(i);
   toast(p.length+' rolo'+(p.length>1?'s':'')+' por voz: '+p.map(x=>x.cor+' '+String(x.kg).replace('.',',')).join(' · '))})}
 function verFoto(j){const r=ROLOS[j];if(!r||!r.b64)return;const d=document.createElement('div');d.id='fv';
-  d.innerHTML=`<img src="data:image/jpeg;base64,${r.b64}"><div><input id="fvkg" inputmode="decimal" placeholder="Peso líquido (kg)" value="${r.kg?String(r.kg).replace('.',','):''}"><button class="btn" style="width:auto;margin:0" onclick="const v=num($('#fvkg').value);if(v){ROLOS[${j}].kg=v;ROLOS[${j}].st='ok'}history.back();desenhaRolos()">OK</button></div>`;
+  d.innerHTML=`<img src="data:image/jpeg;base64,${r.b64}"><div><input id="fvkg" class="kgm" inputmode="numeric" placeholder="Peso líquido (kg)" value="${r.kg?String(r.kg).replace('.',','):''}"><button class="btn" style="width:auto;margin:0" onclick="const v=num($('#fvkg').value);if(v){ROLOS[${j}].kg=v;ROLOS[${j}].st='ok'}history.back();desenhaRolos()">OK</button></div>`;
   document.body.appendChild(d);history.pushState({fv:1},'');setTimeout(()=>{const e=$('#fvkg');if(e)e.focus()},200)}
 function tentaDeNovo(j,i){const r=ROLOS[j];r.st='fila';r.tent=0;desenhaRolos(i);processaOCR(i)}
 let CAM=null;
@@ -656,7 +672,7 @@ function desenhaRolos(i){
   if(i===undefined)i=LASTI;LASTI=i;const el=$('#frolos');if(!el)return;
   el.innerHTML=ROLOS.map((r,j)=>{const ag=r.st==='lendo'||r.st==='fila',ruim=r.st==='ver';return `<div class="rolo">${r.thumb?`<img src="${r.thumb}" onclick="conferir(${j})" style="${r.conf?'outline:2px solid var(--ok)':''}">`:'<div></div>'}
   <select onchange="ROLOS[${j}].cor=this.value;somaRolos()"><option value="">${r.st==='lendo'?'Lendo…':r.st==='fila'?'Na fila…':'Cor?'}</option>${D.cores.map(c=>`<option ${c===r.cor?'selected':''}>${c}</option>`).join('')}</select>
-  <input inputmode="decimal" value="${r.kg?String(r.kg).replace('.',','):''}" placeholder="${ag?'…':ruim?'digite':'kg'}" oninput="ROLOS[${j}].kg=num(this.value);if(ROLOS[${j}].kg)ROLOS[${j}].st='ok';somaRolos()" style="${ruim&&!r.kg?'border-color:var(--bad)':''}">
+  <input class="kgm" inputmode="numeric" value="${r.kg?String(r.kg).replace('.',','):''}" placeholder="${ag?'…':ruim?'digite':'kg'}" oninput="ROLOS[${j}].kg=num(this.value);if(ROLOS[${j}].kg)ROLOS[${j}].st='ok';somaRolos()" style="${ruim&&!r.kg?'border-color:var(--bad)':''}">
   <span class="ac">${ruim&&!r.kg?`<button onclick="verFoto(${j})" title="Ver foto">👁</button><button onclick="tentaDeNovo(${j},${i})" title="Ler de novo">↻</button>`:''}<button class="x" onclick="ROLOS.splice(${j},1);desenhaRolos(${i})">×</button></span></div>`}).join('');
   somaRolos();
 }
