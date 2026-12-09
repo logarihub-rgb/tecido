@@ -313,7 +313,7 @@ function setD(d,doCache){
   RAW=d;if(!doCache)store(CK(),JSON.stringify(RAW));monta();
   $('#sub').textContent=d.user.nome+' · '+String(d.atualizado).slice(-5);if(!F.mes){F.mes=D.vendas.length?ultimoMes():'';R.mes=F.mes}
   const ex=extLocal();if(!doCache&&(!ex||ex.versao!==RAW.extratoVersao)&&!PEDE_EXT&&navigator.onLine){PEDE_EXT=true;setTimeout(()=>{carregar().finally(()=>PEDE_EXT=false)},50)}
-  render()}
+  render();if(PPZ().length)setTimeout(()=>{try{ppzResolve()}catch(e){}},0)}
 // fila no próprio celular (IndexedDB): funciona sem sinal e envia sozinha quando conectar
 function idb(){return new Promise((ok,er)=>{const r=indexedDB.open('tecido',1);r.onupgradeneeded=()=>r.result.createObjectStore('fila',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>er(r.error)})}
 async function idbOp(mode,fn){const db=await idb();return new Promise((ok,er)=>{const tx=db.transaction('fila',mode),req=fn(tx.objectStore('fila'));tx.oncomplete=()=>ok(req&&req.result);tx.onerror=()=>er(tx.error)})}
@@ -352,7 +352,7 @@ function fLixeira(){const L=lixLe();open_(`<h2>Apagados</h2><p class="mut" style
 function lixTira(id){store(LIXK,JSON.stringify(lixLe().filter(z=>z.id!==id)));fLixeira()}
 function lixRest(id){const z=lixLe().find(z=>z.id===id);if(!z)return;store(LIXK,JSON.stringify(lixLe().filter(q=>q.id!==id)));
   if(z.tipo==='pronta')acao('novaRetirada',{cliente:z.cliente,data:z.data,cores:z.cores,kg:z.kg,precoKg:z.precoKg,frete:z.frete});
-  else{acao('salvarPedido',{cliente:z.cliente,data:z.data,precoKg:z.precoKg,cores:z.cores,recebido:z.recebido,forcar:true});if(z.prazo)acao('prazoEntrega',{chave:z.cliente+'|'+z.data,data:z.prazo},false)}}
+  else{pzNovo(z.cliente,z.data,z.cores,z.prazo);acao('salvarPedido',{cliente:z.cliente,data:z.data,precoKg:z.precoKg,cores:z.cores,recebido:z.recebido,forcar:true})}}
 async function excluir(i){const x=todas()[i],q=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
   if(!await pergunta(`Excluir ${x.tipo==='pronta'?'a retirada':'o pedido'} de ${x.cliente} de ${dbr(x.data)} (${n0(q)} rolos)? Isso não tem volta.`))return;
   lixGuarda(x);
@@ -470,20 +470,29 @@ let SEL=new Set();function selV(i){SEL.has(i)?SEL.delete(i):SEL.add(i);render()}
 const DSEMX=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 function somaDia(z,n){const d=new Date(z+'T12:00');do{d.setDate(d.getDate()+n)}while(d.getDay()===0);return d.toISOString().slice(0,10)}
 function diaTxt(z){const H=hoje(),d=new Date(z+'T12:00');let t=DSEMX[d.getDay()]+' '+dbr(z).slice(0,5);if(z===H)t+=' · hoje';else if(somaDia(H,1)===z&&new Date(H+'T12:00').getDay()!==6)t+=' · amanhã';return t}
-function moveEnt(i,n){const x=todas()[i],H=hoje();let z=somaDia(pzV(x)||H,n);if(z<H)z=H;acao('prazoEntrega',{chave:x.cliente+'|'+x.data,data:z},false)}
-function dataEnt(i,z){const x=todas()[i];acao('prazoEntrega',{chave:x.cliente+'|'+x.data,data:z||''},false)}
+// prazo por pedido: cada pedido tem a sua data, mesmo sendo do mesmo cliente no mesmo dia
+function setPz(x,z){const P=PZ(),L=x.cliente+'|'+x.data,k=kE(x);if(k===L){acao('prazoEntrega',{chave:L,data:z||''},false);return}
+  const tem=L in P;if(tem){const v=P[L];todas().forEach(y=>{const ky=kE(y);if(ky!==k&&ky!==L&&y.cliente+'|'+y.data===L&&!(ky in P))acao('prazoEntrega',{chave:ky,data:v},false)})}
+  acao('prazoEntrega',{chave:k,antes:tem?L:'',data:z||''},false)}
+function pzNovo(c,d,cores,pe){const L=c+'|'+d,P=PZ();if(L in P){const v=P[L];todas().forEach(y=>{const ky=kE(y);if(ky!==L&&y.cliente+'|'+y.data===L&&!(ky in P))acao('prazoEntrega',{chave:ky,data:v},false)});acao('prazoEntrega',{chave:L,data:''},false)}
+  if(pe){const A=PPZ().slice();A.push({L,s:sigO(cores),d:pe,t:Date.now()});ppzSet(A)}}
+function ppzResolve(){const A0=PPZ();if(!A0.length||!D)return;const P=PZ(),fz=[];const A=A0.filter(p=>{const c=todas().filter(y=>y.cliente+'|'+y.data===p.L&&sigC(y)===p.s&&kE(y)!==p.L);if(!c.length)return Date.now()-p.t<6048e5;const sem=c.filter(y=>!(kE(y) in P));if(sem.length)fz.push([kE(sem[sem.length-1]),p.d]);return false});
+  if(A.length!==A0.length)ppzSet(A);fz.forEach(([k,d])=>acao('prazoEntrega',{chave:k,data:d},false))}
+function moveEnt(i,n){const x=todas()[i],H=hoje();let z=somaDia(pzV(x)||H,n);if(z<H)z=H;setPz(x,z)}
+function dataEnt(i,z){setPz(todas()[i],z||'')}
 function stHTML(st){const ks=D.cores.filter(k=>st[k]);return ks.map(k=>`<span><i style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)} <b style="${st[k]<0?'color:#ff8a65':''}">${st[k]<0?'faltam '+n0(-st[k]):n0(st[k])}</b></span>`).join('')||'<span class="mut">Estoque zerado</span>'}
-function selInfo(){const T=todas(),st=Object.assign({},D.inv.estoque.cores),tot={},L=[];let r=0;SEL.forEach(i=>{const x=T[i],f=x&&faltaEnt(x);if(!f)return;L.push(x);for(const k in f.cores){st[k]=(st[k]||0)-f.cores[k];tot[k]=(tot[k]||0)+f.cores[k];r+=f.cores[k]}});return {L,st,tot,r}}
-function barraSel(){if(!SEL.size)return '';const {L,st,r}=selInfo();
-  return `<div class="selbar"><div class="row sp" style="font-size:12px;color:var(--mut)"><span>${L.length} pedido${L.length===1?'':'s'} · ${n0(r)} rolos · fica no estoque:</span><button class="selx" onclick="SEL.clear();render()">Limpar</button></div><div class="ge-c">${stHTML(st)}</div><button class="btn" style="margin:10px 0 0;padding:10px" onclick="fCarga()">🚚 Juntar numa carga</button></div>`}
-function fCarga(){const {L,st,tot,r}=selInfo();if(!L.length)return toast('Marque os pedidos da carga');
-  open_(`<h2>Montar carga</h2><p class="mut" style="font-size:13px">${L.length} pedido${L.length===1?'':'s'} · ${n0(r)} rolos</p>
-  <div class="card" style="font-size:14px">${L.map(x=>`<div class="row sp" style="padding:3px 0;gap:8px"><b>${esc(x.cliente)}</b><span class="mut" style="font-size:12.5px;text-align:right">${faltaTxt(faltaEnt(x))}</span></div>`).join('')}
+const vEnt=x=>{const f=faltaEnt(x);return f?f.qtde*(+x.kgRolo||+D.padrao.kgRolo||19.3)*(+x.precoKg||+D.padrao.precoKg||0):0};
+function selInfo(){const T=todas(),st=Object.assign({},D.inv.estoque.cores),tot={},L=[];let r=0,v=0;SEL.forEach(i=>{const x=T[i],f=x&&faltaEnt(x);if(!f)return;L.push(x);v+=vEnt(x);for(const k in f.cores){st[k]=(st[k]||0)-f.cores[k];tot[k]=(tot[k]||0)+f.cores[k];r+=f.cores[k]}});return {L,st,tot,r,v}}
+function barraSel(){if(!SEL.size)return '';const {L,st,r,v}=selInfo();
+  return `<div class="selbar"><div class="row sp" style="font-size:12px;color:var(--mut)"><span>${L.length} pedido${L.length===1?'':'s'} · ${n0(r)} rolos · <b style="color:var(--gold,#c9a24d)">${brl(v)}</b> · fica no estoque:</span><button class="selx" onclick="SEL.clear();render()">Limpar</button></div><div class="ge-c">${stHTML(st)}</div><button class="btn" style="margin:10px 0 0;padding:10px" onclick="fCarga()">🚚 Juntar numa carga</button></div>`}
+function fCarga(){const {L,st,tot,r,v}=selInfo();if(!L.length)return toast('Marque os pedidos da carga');
+  open_(`<h2>Montar carga</h2><p style="font-size:14px;margin:0 0 2px">${L.length} pedido${L.length===1?'':'s'} · ${n0(r)} rolos · <b style="color:var(--gold,#c9a24d);font-size:17px">${brl(v)}</b></p><p class="mut" style="font-size:12px;margin-top:0">Valor estimado (${String(+D.padrao.kgRolo||19.3).replace('.',',')} kg por rolo). O valor exato sai na pesagem.</p>
+  <div class="card" style="font-size:14px">${L.map(x=>`<div class="row sp" style="padding:3px 0;gap:8px"><b>${esc(x.cliente)}</b><span class="mut" style="font-size:12.5px;text-align:right">${faltaTxt(faltaEnt(x))} · <b style="color:var(--txt,#ece6d8)">${brl(vEnt(x))}</b></span></div>`).join('')}
   <div style="border-top:1px solid rgb(255 255 255/.1);margin-top:6px;padding-top:6px;font-size:13px">Total: ${Object.entries(tot).map(([k,n])=>esc(k)+' <b>'+n0(n)+'</b>').join(' · ')}</div></div>
   <div class="k" style="margin:6px 2px">Fica no estoque</div><div class="ge-c" style="margin-bottom:10px">${stHTML(st)}</div>
   <label>Dia da entrega</label><input id="fcd" type="date" value="${somaDia(hoje(),1)}">
   <button class="btn" onclick="sCarga()">Marcar a entrega nesse dia</button>`)}
-function sCarga(){const z=val('fcd');if(!z)return toast('Escolha o dia');const {L}=selInfo();L.forEach(x=>acao('prazoEntrega',{chave:x.cliente+'|'+x.data,data:z},false));SEL.clear();close_();render();toast(L.length+' pedido'+(L.length===1?'':'s')+' na carga de '+diaTxt(z))}
+function sCarga(){const z=val('fcd');if(!z)return toast('Escolha o dia');const {L}=selInfo();L.forEach(x=>setPz(x,z));SEL.clear();close_();render();toast(L.length+' pedido'+(L.length===1?'':'s')+' na carga de '+diaTxt(z))}
 function gruposEntrega(l){const H=hoje(),ent=l.filter(x=>faltaEnt(x)),resto=l.filter(x=>!faltaEnt(x)),G={};
   ent.forEach(x=>{const z=pzV(x),k=!z?'0sem':z<H?'1atr':'2'+z;(G[k]=G[k]||[]).push(x)});
   const CH=[];D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)CH.push({z:pzF(p)||'',c:f.cores})});
@@ -579,8 +588,9 @@ const num=s=>{s=String(s==null?'':s).trim();if(s.includes(','))s=s.replace(/\./g
 async function sPedido(aba,linha){const c=val('fcli').trim();if(!c)return toast('Informe o cliente');const cores=lerCores('fc');if(!Object.keys(cores).length)return toast('Informe os rolos');
   const P={aba,linha,cliente:c,data:val('fdt'),precoKg:num(val('fpk')),cores,recebido:val('frec')?num(val('frec')):''};
   if(!linha){const ig=D.vendas.find(x=>x.cliente===c&&x.data===P.data&&D.cores.every(k=>(x.pedido[k]||0)===(cores[k]||0)));if(ig){if(!await pergunta('Já existe um pedido igual de '+c+' nesse dia. Lançar outro mesmo assim?'))return;P.forcar=true}}
-  const pe=val('fpe'),nk=c+'|'+P.data,o0=linha?D.vendas.find(v=>v.aba===aba&&v.linha===linha):null,ok=o0?o0.cliente+'|'+o0.data:'';
-  acao('salvarPedido',P);if(pe||(ok&&PZ()[ok]))acao('prazoEntrega',{chave:nk,antes:ok,data:pe},false)}
+  const pe=val('fpe'),o0=linha?D.vendas.find(v=>v.aba===aba&&v.linha===linha):null;
+  if(!o0)pzNovo(c,P.data,cores,pe);acao('salvarPedido',P);
+  if(o0&&(pe||pzV(o0))){const ok=kE(o0),nk=kE(Object.assign({},o0,{cliente:c,data:P.data}));if(nk===ok)setPz(o0,pe);else{setPz(o0,'');if(pe)acao('prazoEntrega',{chave:nk,data:pe},false)}}}
 let ROLOS=[];
 function blocoFotos(i){return `<div class="card" style="margin-top:12px"><div class="row sp"><div><div class="k">Etiquetas dos rolos</div><div class="mut" style="font-size:12px">Lê o peso e a cor, uma foto por vez</div></div>
   <div class="row"><button class="btn sec" style="width:auto;margin:0;padding:10px 12px" onclick="falaRolos(${i})" title="Falar cor e peso">🎤</button><button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="abrirCamera(${i})">📷 Câmera</button><label class="btn sec" style="width:auto;margin:0;padding:10px 12px;cursor:pointer">🖼<input type="file" accept="image/*" multiple style="display:none" onchange="addFotos(this.files,${i});this.value=''"></label></div></div>
@@ -862,7 +872,7 @@ async function sRet(linha){const c=val('fcli').trim();if(!c)return toast('Inform
 
 /* ---- ESTOQUE ---- */
 const INTERNO=/^(LOGARI|INVENT[AÁ]RIO)$/i;
-const PZ=()=>D.prazos||(D.prazos={}),pzV=x=>PZ()[x.cliente+'|'+x.data]||'',pzF=p=>PZ()['F|'+p.data]||'';
+let PPZC=null;const PPK='tec_ppz',PPZ=()=>PPZC||(PPZC=(()=>{try{return JSON.parse(getStore(PPK)||'[]')}catch(e){return[]}})()),ppzSet=A=>{PPZC=A;store(PPK,JSON.stringify(A))},sigO=c=>D.cores.map(k=>+(c||{})[k]||0).join(','),sigC=x=>sigO(x.tipo==='pronta'?x.entregue:x.pedido),PZ=()=>D.prazos||(D.prazos={}),kE=x=>x.cliente+'|'+x.data+(x.protocolo&&!/^\(/.test(x.protocolo)?'|'+x.protocolo:x.linha?'|L'+x.linha:''),pzV=x=>{const z=PZ(),L=x.cliente+'|'+x.data,k=kE(x);if(k!==L&&k in z)return z[k]||'';const A=PPZ();if(A.length){const s=sigC(x),q=A.find(p=>p.L===L&&p.s===s);if(q)return q.d}return z[L]||''},pzF=p=>PZ()['F|'+p.data]||'';
 const JAN=7,limJan=()=>{const d=new Date(hoje()+'T12:00');d.setDate(d.getDate()+JAN);return d.toISOString().slice(0,10)};
 const agora=x=>{const z=pzV(x);return !z||z<=limJan()};
 function custoNF(){const L=((D.credito||{}).lanc||[]).filter(l=>/compra|nota/i.test(l.tipo)&&+l.kg>0&&+l.valor>0).sort((a,b)=>String(b.data).localeCompare(String(a.data)));if(L.length)return{v:Math.round(L[0].valor/L[0].kg*100)/100,d:L[0].data};return{v:+(D.padrao||{}).custoKg||0,d:''}}
