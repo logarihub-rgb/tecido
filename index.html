@@ -320,23 +320,32 @@ async function idbOp(mode,fn){const db=await idb();return new Promise((ok,er)=>{
 async function filaInicia(){try{FILA=(await idbOp('readonly',st=>st.getAll()))||[];const old=JSON.parse(getStore('tec_fila')||'[]');for(const o of old){const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:o.a,p:o.p,pin:PIN,api:API};FILA.push(it);await idbOp('readwrite',st=>st.put(it))}store('tec_fila')}catch(e){}}
 let ENV=false;
 async function processaFila(){if(!FILA.length)return;sync(true);
+  // com o app aberto, envia direto daqui (sem esperar o Android liberar o envio em segundo plano)
+  if(document.visibilityState!=='hidden'&&navigator.onLine){await esperaSW();bombeia();return}
   if('serviceWorker' in navigator&&'SyncManager' in window){try{const reg=await navigator.serviceWorker.ready;await reg.sync.register('fila');return}catch(e){}}
   bombeia()}
+async function esperaSW(){try{if(!navigator.locks||LKR)return;const q=await navigator.locks.query();if(!(q.held||[]).some(l=>l.name==='tec-fila'))return;await navigator.locks.request('tec-fila',()=>{});
+  const ids=new Set(((await idbOp('readonly',st=>st.getAll()))||[]).map(x=>x.id)),n=FILA.length;FILA=FILA.filter(x=>ids.has(x.id));if(FILA.length!==n){monta();render();if(!FILA.length)carregar()}}catch(e){}}
+let PEG=false,LKR=null;function pegaLock(){if(PEG||!navigator.locks)return;PEG=true;navigator.locks.request('tec-fila',()=>new Promise(r=>{const fim=()=>{PEG=false;LKR=null;r()};if(!ATIVOS.size)return fim();LKR=fim})).catch(()=>{PEG=false})}
+function soltaLock(){if(LKR&&!ATIVOS.size)LKR()}
+let RET=null,RETD=3000;function retenta(){if(RET||!FILA.length)return;RET=setTimeout(()=>{RET=null;if(FILA.length&&document.visibilityState!=='hidden'){RETD=Math.min(RETD*2,30000);processaFila()}},RETD)}
+const TENTA_DE_NOVO=/Sem conexão|lock|timed out|timeout|too many|Exceeded maximum|Tempo limite|tempo esgotado|indispon/i;
+document.addEventListener('visibilitychange',()=>{if(!FILA.length)return;if(document.visibilityState==='hidden'){if('serviceWorker' in navigator&&'SyncManager' in window)navigator.serviceWorker.ready.then(reg=>reg.sync.register('fila')).catch(()=>{})}else processaFila()});
 // envia vários lançamentos ao mesmo tempo (até 4); os do mesmo pedido continuam na ordem
 const PAR=4,ATIVOS=new Set();let LOTE=0;
 function chaveF(it){const p=it.p||{},a=it.a;if(/^(salvarPedido|novaRetirada)$/.test(a)&&!p.linha)return 'novo';if(/^(pedidoFornecedor|lancarCredito|nfRegistrar|salvarCliente|excluirEmpresa)$/.test(a))return 'novo';
   if(p.aba&&p.linha)return p.aba+'|'+p.linha;if(p.linha)return a+'|'+p.linha;if(p.chave)return p.chave;if(p.cliente)return p.cliente+'|'+(p.data||'');return a}
 function bombeia(){if(!navigator.onLine){sync(FILA.length>0);return}
   FILA.forEach((it,i)=>{if(ATIVOS.size>=PAR||ATIVOS.has(it.id))return;const k=chaveF(it);if(FILA.slice(0,i).some(o=>chaveF(o)===k))return;
-    ATIVOS.add(it.id);call(it.a,Object.assign({},it.p,{_id:it.id}),true).then(r=>({r}),e=>({e})).then(async({r,e})=>{ATIVOS.delete(it.id);
-      if(e&&/Sem conexão/.test(e.message)){sync(FILA.length>0);return}
-      await feito(it.id,r||{ok:false,erro:e.message});bombeia()})});
+    ATIVOS.add(it.id);pegaLock();call(it.a,Object.assign({},it.p,{_id:it.id}),true).then(r=>({r}),e=>({e})).then(async({r,e})=>{ATIVOS.delete(it.id);
+      if(e&&TENTA_DE_NOVO.test(e.message)){sync(FILA.length>0);retenta();soltaLock();return}
+      RETD=3000;await feito(it.id,r||{ok:false,erro:e.message});bombeia();soltaLock()})});
   sync(FILA.length>0)}
 async function feito(id,r){guardaFeito(FILA.find(x=>x.id===id),r);FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
 function fimItem(r){LOTE++;
   if(r.ok){toast(r.msg||'Salvo');if(r.data&&!FILA.length){FEITOS=[];setD(r.data)}else{monta();render()}}else{toast('Não salvou: '+r.erro);monta();render()}
   if(!FILA.length){sync(false);if(LOTE>1||FEITOS.length)setTimeout(()=>carregar(),300);LOTE=0}}
-if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='feito'){guardaFeito(FILA.find(x=>x.id===m.id),m);FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='envia'){processaFila();return}if(m.tipo==='feito'){guardaFeito(FILA.find(x=>x.id===m.id),m);FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
 window.addEventListener('online',()=>{if(FILA.length)processaFila();carregar()});
 function acao(action,p,fechar=true){if(p&&typeof p==='object')p._sd=1;const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:action,p,pin:PIN,api:API};FILA.push(it);idbOp('readwrite',st=>st.put(it)).catch(()=>{});
   if(fechar)close_();monta();render();toast(navigator.onLine?'Salvando…':'Salvo no celular · envia quando tiver sinal');processaFila()}
@@ -607,7 +616,14 @@ function fEntrega(i,resto){
 }
 function rolosOk(){return ROLOS.filter(r=>+r.kg>0).map(r=>({cor:r.cor||'',kg:+r.kg}))}
 function fotosOk(){return ROLOS.map(r=>r.foto).filter(Boolean)}
-function sEntrega(i){if(precisaConferir())return;const x=todas()[i],p={aba:x.aba,linha:x.linha,data:val('fdt'),cores:lerCores('fc'),kg:num(val('fkg')),frete:num(val('ffr')),doEstoque:!x.doEstoque&&!(D.inv.retiradas||[]).some(r=>r.cliente===x.cliente&&r.data===val('fdt')&&(r.qtdEntregue||0)===Object.values(lerCores('fc')).reduce((a,b)=>a+(+b||0),0))};
+// fotos que não chegaram ao Drive (ex.: o Google segurou a leitura): manda de novo antes de salvar
+async function garanteFotos(){const F=ROLOS.filter(r=>r.b64&&!r.foto);if(!F.length)return true;
+  toast('Subindo '+F.length+' foto'+(F.length>1?'s':'')+' que faltaram…');
+  for(const r of F){for(let t=0;t<4&&!r.foto;t++){try{while(Date.now()<OCR_PAUSA)await new Promise(z=>setTimeout(z,300));const res=await post('ocr',{img:r.b64,foto:''});const o=res.r||{};if(o.foto)r.foto=o.foto;else break}
+    catch(e){if(/rate limit/i.test(e.message))OCR_PAUSA=Math.max(OCR_PAUSA,Date.now()+3000);await new Promise(z=>setTimeout(z,900))}}}
+  const n=ROLOS.filter(r=>r.b64&&!r.foto).length;if(!n)return true;
+  return await pergunta(n+(n>1?' fotos não subiram':' foto não subiu')+' para o Drive. Salvar assim mesmo? O link das fotos vai sem '+(n>1?'elas.':'ela.'))}
+async function sEntrega(i){if(precisaConferir())return;if(!await garanteFotos())return;const x=todas()[i],p={aba:x.aba,linha:x.linha,data:val('fdt'),cores:lerCores('fc'),kg:num(val('fkg')),frete:num(val('ffr')),doEstoque:!x.doEstoque&&!(D.inv.retiradas||[]).some(r=>r.cliente===x.cliente&&r.data===val('fdt')&&(r.qtdEntregue||0)===Object.values(lerCores('fc')).reduce((a,b)=>a+(+b||0),0))};
   if(RESTO){const c=Object.assign({},x.entregue);for(const k in p.cores)c[k]=(c[k]||0)+p.cores[k];p.cores=c;p.kg=Math.round(((x.kgEntregue||0)+p.kg)*100)/100;p.frete=Math.round(((x.frete||0)+p.frete)*100)/100;p.coresParte=lerCores('fc');p.kgParte=num(val('fkg'));p.append=true;p.doEstoque=true}
   if(ROLOS.some(r=>r.st==='lendo'||r.st==='fila'))return toast('Espere terminar a leitura das fotos');
   if(ROLOS.length){p.rolos=rolosOk();p.fotos=fotosOk()}acao('registrarEntrega',p)}
@@ -739,7 +755,7 @@ async function compartilha(t,b64s){
   window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
   if(files.length)toast('Este celular não envia fotos direto. Texto copiado.');
 }
-function whatsForm(i,btn){if(precisaConferir())return;const x=todas()[i],k=num(val('fkg'));if(!k)return toast('Informe os quilos');
+async function whatsForm(i,btn){if(precisaConferir())return;if(!await garanteFotos())return;const x=todas()[i],k=num(val('fkg'));if(!k)return toast('Informe os quilos');
   const b=ROLOS.filter(r=>r.b64).map(r=>r.b64),ids=ROLOS.map(r=>r.foto).filter(Boolean);
   const rec=RESTO?Math.max(0,Math.round(((x.recebido||0)-totalV(x))*100)/100):(x.recebido||0);
   const t=msgCliente(x,{cores:lerCores('fc'),kg:k,preco:x.precoKg||num(val('fpk')),frete:num(val('ffr')),rec,data:val('fdt'),fotos:b.length,resto:RESTO});
@@ -867,6 +883,7 @@ function fRetirada(i){
 async function sRet(linha){const c=val('fcli').trim();if(!c)return toast('Informe o cliente');const cores=lerCores('fc');
   for(const k in cores){const e=D.inv.estoque.cores[k]||0;if(!linha&&cores[k]>e&&!await pergunta(`Estoque de ${k} é ${e}. Lançar mesmo assim?`))return}
   if(ROLOS.some(r=>r.st==='lendo'||r.st==='fila'))return toast('Espere terminar a leitura das fotos');
+  if(!await garanteFotos())return;
   const p={linha,cliente:c,data:val('fdt'),cores,kg:num(val('fkg')),precoKg:num(val('fpk')),frete:num(val('ffr'))};if(ROLOS.length){p.rolos=rolosOk();p.fotos=fotosOk()}
   acao('novaRetirada',p)}
 
@@ -1427,7 +1444,7 @@ function vRegistro(){const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':
 
 const LGNAV={relat:'mais',config:'mais',registro:'mais',avisos:'mais'};
 function vMaisT(){const dono=D.user.dono;return lgMaisView([[['📊','Relatórios',"ir('relat')"],['👥','Clientes',"ir('clientes')"]],[['🔔','Avisos',"ir('avisos')"],['🤖','Vértice',"ir('assist')"],dono&&['🕘','Registro (quem fez o quê)','lgAbreRegistro()']],[['⚙️','Configurações',"ir('config')"]]])}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v26'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v28'})}
 </script>
 </body>
 </html>
