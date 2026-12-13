@@ -182,9 +182,19 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
   <img class="lg-logo" src="icon-192.png?v=e2" alt="" width="92" height="92">
   <h1>TECIDO</h1>
   <p class="mut" style="margin:0;letter-spacing:3px;text-transform:uppercase;font-size:11px">Logari · Mooca</p><div class="rule"></div>
+  <div id="lgNSb">
+  <p class="mut" style="margin:0 0 10px">Entre com seu nome e senha</p>
+  <input id="lnome" placeholder="Nome" autocomplete="username" autocapitalize="words" style="margin-bottom:8px;letter-spacing:normal">
+  <input id="lsenha" type="password" placeholder="Senha" autocomplete="current-password" style="letter-spacing:normal" onkeydown="if(event.key==='Enter')entrarNS()">
+  <button class="btn" onclick="entrarNS()">Entrar</button>
+  <button class="btn sec" style="font-size:13px" onclick="lgNS()">Entrar com PIN antigo</button>
+  </div>
+  <div id="lgPINb" style="display:none">
   <p class="mut" style="margin:0 0 10px">Digite seu PIN</p>
   <input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
   <button class="btn" onclick="entrar()">Entrar</button>
+  <button class="btn sec" style="font-size:13px" onclick="lgNS()">Entrar com nome e senha</button>
+  </div>
   <p id="lerr" style="color:var(--bad)"></p>
 </div>
 <div id="app" style="display:none">
@@ -293,7 +303,14 @@ async function post(action,p){const r=await fetch(API,{method:'POST',body:JSON.s
 async function call(action,p,quiet){if(!quiet)loading(true);try{return await post(action,p)}catch(e){if(/Failed to fetch|NetworkError|Load failed|JSON/.test(e.message))throw new Error('Sem conexão. Tente de novo.');throw e}finally{if(!quiet)loading(false)}}
 function sync(on){const e=$('#sync');if(e)e.className='sync'+(on?' on':'')}
 const CK=()=>'tec_d_'+PIN;
-async function entrar(){PIN=$('#pin').value.trim();if(!PIN)return;await filaInicia();const cache=getStore(CK());
+/* login por nome e senha: o servidor central (Estoque LOGARI API) devolve um token de 30 dias, que entra no lugar do PIN */
+const AC_CENTRAL='https://script.google.com/macros/s/AKfycbxjWT6DQ8x0DDpiM90QPeMKbzM9Na9yrV9I9Bj7ushiWNXoiAdPK_FuQ59IovZHwVpDEw/exec';
+function lgNS(){const a=$('#lgNSb'),b=$('#lgPINb'),v=a.style.display!=='none';a.style.display=v?'none':'block';b.style.display=v?'block':'none'}
+async function entrarNS(){const n=$('#lnome').value.trim(),s=$('#lsenha').value,e=$('#lerr');if(!n||!s){e.textContent='Informe nome e senha';return}
+  e.textContent='Entrando…';try{const u=navigator.userAgent||'',ap=(/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'Outro')+(matchMedia('(display-mode: standalone)').matches?' · app':'');
+  const r=await fetch(AC_CENTRAL,{method:'POST',body:JSON.stringify({action:'acesso_entrar',p:{nome:n,senha:s,app:'tecido',aparelho:ap}})});const j=await r.json();if(!j||!j.ok)throw new Error(j?j.erro:'Erro');$('#lsenha').value='';e.textContent='';entrar(j.token)}
+  catch(x){e.textContent=/Failed to fetch|NetworkError|Load failed/.test(x.message)?'Sem conexão. Tente de novo.':x.message}}
+async function entrar(tk){PIN=(typeof tk==='string'?tk:$('#pin').value).trim();if(!PIN)return;await filaInicia();const cache=getStore(CK());
   if(cache){try{store('tec_pin',PIN);abrir();setD(JSON.parse(cache),true);carregar();return}catch(e){}}
   try{await call('login');store('tec_pin',PIN);abrir();carregar()}catch(e){$('#lerr').textContent=e.message;if(/PIN/.test(e.message))store('tec_pin')}}
 function abrir(){$('#login').style.display='none';$('#app').style.display='block';if(getStore('tec_push')==='1')cfgSW();history.replaceState({t:TAB},'')}
