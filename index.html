@@ -27,6 +27,11 @@ main{padding:14px 12px 100px;max-width:640px;margin:0 auto}
 nav{position:fixed;bottom:0;left:0;right:0;background:#0c0b0a;border-top:1px solid var(--acc);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
 nav button{flex:1;border:0;background:none;padding:9px 0 8px;font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:3px;font-family:inherit}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
+.rs-cs{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12.5px;color:var(--mut)}.rs-cs b{color:var(--ink)}.rs-c{display:inline-flex;align-items:center;gap:5px}.rs-c .dot{width:9px;height:9px}
+.rs-sem{display:flex;gap:6px;margin-top:8px}.rs-sem span{flex:1;text-align:center;font-size:11.5px;color:var(--mut);background:rgb(255 255 255/.04);border-radius:6px;padding:4px 0}.rs-sem span b{color:var(--ink)}.rs-sem span.on{box-shadow:inset 0 0 0 1px var(--gold,#c9a24d)}
+.rs-w{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}.rs-w div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 4px;text-align:center}.rs-w b{display:block;font:800 22px Inter,sans-serif;margin:2px 0}.rs-w small{display:block;font-size:10.5px;color:var(--mut)}.rs-w .on{border-color:var(--gold,#c9a24d)}
+.rs-tab{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:rgb(255 255 255/.04);border:1px solid var(--line);border-radius:12px;padding:4px;margin:0 0 12px}.rs-tab button{border:0;background:none;color:var(--mut);font-family:inherit;font-size:13.5px;font-weight:600;padding:9px 0;border-radius:9px}.rs-tab button.on{background:#2a2418;color:var(--gold,#c9a24d)}
+
 nav button.on{color:var(--acc)}
 .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px}
 .row{display:flex;gap:8px;align-items:center}
@@ -358,11 +363,11 @@ function bombeia(){if(!navigator.onLine){sync(FILA.length>0);return}
       if(e&&TENTA_DE_NOVO.test(e.message)){sync(FILA.length>0);retenta();soltaLock();return}
       RETD=3000;await feito(it.id,r||{ok:false,erro:e.message});bombeia();soltaLock()})});
   sync(FILA.length>0)}
-async function feito(id,r){guardaFeito(FILA.find(x=>x.id===id),r);FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
+async function feito(id,r){const it0=FILA.find(x=>x.id===id);if(it0&&r&&r.ok&&/^RES\|/.test((it0.p||{}).chave||''))r.msg='Reserva salva';guardaFeito(it0,r);FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
 function fimItem(r){LOTE++;
   if(r.ok){toast(r.msg||'Salvo');if(r.data&&!FILA.length){FEITOS=[];setD(r.data)}else{monta();render()}}else{toast('Não salvou: '+r.erro);monta();render()}
   if(!FILA.length){sync(false);if(LOTE>1||FEITOS.length)setTimeout(()=>carregar(),300);LOTE=0}}
-if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='envia'){processaFila();return}if(m.tipo==='feito'){guardaFeito(FILA.find(x=>x.id===m.id),m);FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='envia'){processaFila();return}if(m.tipo==='feito'){const it0=FILA.find(x=>x.id===m.id);if(it0&&m.ok&&/^RES\|/.test((it0.p||{}).chave||''))m.msg='Reserva salva';guardaFeito(it0,m);FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
 window.addEventListener('online',()=>{if(FILA.length)processaFila();carregar()});
 function acao(action,p,fechar=true){if(p&&typeof p==='object')p._sd=1;const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:action,p,pin:PIN,api:API};FILA.push(it);idbOp('readwrite',st=>st.put(it)).catch(()=>{});
   if(fechar)close_();monta();render();toast(navigator.onLine?'Salvando…':'Salvo no celular · envia quando tiver sinal');processaFila()}
@@ -413,7 +418,7 @@ function aplica(a,p){
   else if(a==='excluirEmpresa'){D.cadastro=(D.cadastro||[]).filter(z=>z.linha!==+p.linha)}
 }
 function ir(t){if(t!==TAB){TAB=t;history.pushState({t},'')}window.scrollTo(0,0);render()}
-function render(){if(!D)return;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===(LGNAV[TAB]||TAB)));const v=$('#view');let h='';try{h=({avisos:vAvisos,assist:vAssist,inicio:vInicio,vendas:vVendas,estoque:vEstoque,credito:vCredito,relat:vRelat,mais:vMaisT,config:vConfigT,registro:vRegistro,clientes:vClientes,sugestao:vSugestao})[TAB]()}catch(e){h='<p class="mut">Erro: '+esc(e.message)+'</p>'}v.innerHTML=vFila()+h}
+function render(){if(!D)return;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===(LGNAV[TAB]||TAB)));const v=$('#view');let h='';try{h=({avisos:vAvisos,assist:vAssist,inicio:vInicio,vendas:vVendas,estoque:vEstoque,reserva:vReserva,credito:vCredito,relat:vRelat,mais:vMaisT,config:vConfigT,registro:vRegistro,clientes:vClientes,sugestao:vSugestao})[TAB]()}catch(e){h='<p class="mut">Erro: '+esc(e.message)+'</p>'}v.innerHTML=vFila()+h}
 // botão voltar do celular: fecha foto, câmera, janela; senão volta para a aba anterior
 let MST=[],SKIP=0;
 window.addEventListener('popstate',e=>{
@@ -951,7 +956,7 @@ function vEstoque(){
   let P;try{P=previsao()}catch(e){P={L:[]}}const PC={};P.L.forEach(x=>PC[x.cor]=x);
   const ks=D.cores.filter(k=>(k in e.cores)||cp.cores[k]),mxT=Math.max(1,...ks.map(k=>e.cores[k]||0));
   const corS=c=>c==null?'var(--mut)':c<1?'#ff8a65':c<2?'var(--warn)':'var(--ok)';
-  let h=`<div class="tec-cab"><span>${esc(D.inv.aba)} · ${kg(e.kg)}</span><span>em estoque</span></div><div class="lgm">`;
+  let h=(resAtiva()?rsTabs('estoque'):'')+`<div class="tec-cab"><span>${esc(D.inv.aba)} · ${kg(e.kg)}</span><span>em estoque</span></div><div class="lgm">`;
   const AG={},CH={};let agT=0;pendentes().forEach(x=>{const z=pzV(x);if(z&&z>limJan()){const f=faltaEnt(x);for(const k in f.cores){(AG[k]=AG[k]||[]).push([z,f.cores[k],x.cliente]);agT+=f.cores[k]}}});
   D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f){const z=pzF(p);for(const k in f.cores)(CH[k]=CH[k]||[]).push([z,f.cores[k]])}});
   const prox=k=>{const a=[...(CH[k]||[]).map(([z,n])=>`<span style="color:var(--ok)">chegam ${n0(n)}${z?' em '+dbr(z):''}</span>`),...(AG[k]||[]).sort((a,b)=>a[0].localeCompare(b[0])).map(([z,n,c])=>`${n0(n)} p/ ${dbr(z)} (${esc(c)})`)];return a.length?'<br>'+a.join(' · '):''};
@@ -1459,9 +1464,58 @@ function vRegistro(){const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':
     bloco+=`<div class="lgx-l"><time>${isNaN(d)?'':d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</time><div><b>${e(x.pessoa)}</b> · ${e(rgNome(x.acao))}${x.item?' · '+e(x.item):''}${det?`<details><summary>Detalhes</summary><pre>${e(det)}</pre></details>`:''}</div></div>`});
   fecha();return h+'</div>'}
 
-const LGNAV={relat:'mais',config:'mais',registro:'mais',avisos:'mais'};
+const LGNAV={relat:'mais',config:'mais',registro:'mais',avisos:'mais',reserva:'estoque'};
+/* ---- RESERVA SC (provisória): de 15/12 a 05/01 não sobe carga do fornecedor ----
+   reserva de cada cliente por cor; "levou" = retiradas do estoque no período; "em pedido" = encomenda ainda não entregue */
+const RES_INI='2026-12-15',RES_FIM='2027-01-05',RES_ATE='2027-01-10',
+  RES_SEM=[['2026-12-15','2026-12-21','15–21/12'],['2026-12-22','2026-12-28','22–28/12'],['2026-12-29','2027-01-05','29/12–05/01']],
+  RES_BASE={Sandy:{Preto:35,Marrom:20,Marfim:35,Rubro:10,Rubi:15},Thaty:{Preto:8,Marrom:8,Branco:8,Rubro:8,Marinho:8,Marfim:5},Guilherme:{Preto:12,Marrom:12,Branco:12},'Rogério':{Preto:8,Marrom:8,Marfim:8},Alexandre:{Preto:6,Marrom:6,Branco:6},'Fabrício':{Preto:5,Marrom:5,Branco:5},'João':{Preto:4,Marrom:4,Branco:2},Renata:{Preto:4,Marrom:3,Branco:3},LOGARI:{Preto:24,Marrom:24,Branco:24,Marinho:18}};
+const resAtiva=()=>hoje()<=RES_ATE;
+const nrmC=s=>{const n=String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();return({tati:'thaty',thais:'rogerio'})[n]||n};
+function resLista(){const P=PZ(),o={};for(const c in RES_BASE)o[nrmC(c)]={cliente:c,cores:RES_BASE[c]};
+  for(const k in P){if(!k.startsWith('RES|'))continue;const c=k.slice(4),n=nrmC(c);let v;try{v=JSON.parse(P[k])}catch(e){continue}
+    if(v&&Object.keys(v).length)o[n]={cliente:(o[n]&&o[n].cliente)||c,cores:v};else delete o[n]}
+  return Object.values(o)}
+function resUso(){const U={},nu=n=>U[n]=U[n]||{lev:{},sem:[0,0,0],ped:{},cli:''},sem=d=>RES_SEM.findIndex(([a,b])=>d>=a&&d<=b);
+  (D.inv.retiradas||[]).forEach(x=>{if(x.baixa)return;const d=String(x.data||'').slice(0,10);if(d<RES_INI||d>RES_FIM)return;const u=nu(nrmC(x.cliente)),j=sem(d);u.cli=u.cli||x.cliente;
+    for(const k in (x.entregue||{})){const q=+x.entregue[k]||0;u.lev[k]=(u.lev[k]||0)+q;if(j>=0)u.sem[j]+=q}});
+  D.vendas.forEach(x=>{const f=faltaEnt(x);if(!f)return;const z=pzV(x);if(z&&z<RES_INI)return;const u=nu(nrmC(x.cliente));u.cli=u.cli||x.cliente;for(const k in f.cores)u.ped[k]=(u.ped[k]||0)+f.cores[k]});
+  return U}
+const rsTabs=c=>`<div class="rs-tab"><button class="${c==='estoque'?'on':''}" onclick="ir('estoque')">Estoque</button><button class="${c==='reserva'?'on':''}" onclick="ir('reserva')">Reserva SC</button></div>`;
+let RESL=[];
+function vReserva(){const L=resLista(),U=resUso(),H=hoje(),e=D.inv.estoque,cp=comprometido(true),CH={};
+  D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)for(const k in f.cores)CH[k]=(CH[k]||0)+f.cores[k]});
+  const sw=RES_SEM.findIndex(([a,b])=>H>=a&&H<=b);L.sort((a,b)=>somaC(b.cores)-somaC(a.cores));RESL=L;
+  const R={},SA={},RT={},SEM=[0,0,0],tem=new Set();let tR=0,tS=0,tRt=0;
+  const cards=L.map((r,i)=>{const n=nrmC(r.cliente),u=U[n]||{lev:{},sem:[0,0,0],ped:{}};tem.add(n);let res=0,lev=0,ped=0,rt=0,ac=0;const cs=[];
+    D.cores.forEach(k=>{const q=+r.cores[k]||0,l=u.lev[k]||0,p=u.ped[k]||0;if(!q&&!l&&!p)return;const t=Math.max(0,q-l-p);res+=q;lev+=l;ped+=p;rt+=t;ac+=Math.max(0,l+p-q);
+      R[k]=(R[k]||0)+q;SA[k]=(SA[k]||0)+l;RT[k]=(RT[k]||0)+t;
+      cs.push(`<span class="rs-c"><i class="dot" style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)} <b${l+p>q?' style="color:var(--warn)"':''}>${n0(l)}</b>/${n0(q)}</span>`)});
+    u.sem.forEach((q,j)=>SEM[j]+=q);tR+=res;tS+=lev;tRt+=rt;
+    return `<button class="item" onclick="fRes(${i})"><div class="row sp"><b>${esc(r.cliente)}</b><span class="pill ${rt?'pe':'ok'}">${rt?'faltam '+n0(rt):'completo'}</span></div>
+      <div class="mut" style="font-size:13px;margin-top:2px">Levou ${n0(lev)} de ${n0(res)}${ped?' · '+n0(ped)+' em pedido':''}${ac?` · <span style="color:var(--warn)">${n0(ac)} acima da reserva</span>`:''}</div>
+      <div class="rs-cs">${cs.join('')}</div>
+      <div class="rs-sem">${u.sem.map((q,j)=>`<span class="${j===sw?'on':''}">Sem ${j+1} <b>${q?n0(q):'–'}</b></span>`).join('')}</div></button>`});
+  const fora=Object.entries(U).filter(([n,u])=>!tem.has(n)&&!INTERNO.test(u.cli||'')).map(([n,u])=>[u.cli,somaC(u.lev)+somaC(u.ped)]).filter(x=>x[1]);
+  const ks=D.cores.filter(k=>R[k]||(e.cores[k]||0)||CH[k]);let tSob=0;
+  let h=rsTabs('reserva')+`<div class="tec-cab"><b>Reserva SC · 15/12 a 05/01</b><span>${sw>=0?'semana '+(sw+1)+' de 3':H<RES_INI?'começa dia 15':'encerrada'}</span></div>`;
+  h+=`<div class="rs-w">${RES_SEM.map(([a,b,t],j)=>`<div class="${j===sw?'on':''}"><small>Sem ${j+1} · ${t}</small><b>${SEM[j]?n0(SEM[j]):'–'}</b><small>saíram</small></div>`).join('')}</div>`;
+  h+=`<div class="lgm">`;
+  ks.forEach(k=>{const t=e.cores[k]||0,ch=CH[k]||0,en=cp.cores[k]||0,rt=RT[k]||0,sob=t+ch-en-rt;tSob+=sob;
+    h+=`<div class="lgr">${lgPeca('rolo',COR_HEX[k]||'#888',34)}<div class="lgr-t"><b>${esc(k)}</b><small>${R[k]?`reservado ${n0(R[k])} · saiu ${n0(SA[k]||0)} · falta sair ${n0(rt)}`:'sem reserva'}<br>estoque ${n0(t)}${ch?` · <span style="color:var(--ok)">chegam ${n0(ch)}</span>`:''}${en?` · ${n0(en)} em pedido`:''}</small></div>
+      <span class="lgr-q" style="text-align:right;${sob<0?'color:#ff8a65':''}">${n0(Math.abs(sob))}<small style="display:block;font:500 10.5px Inter,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.5px">${sob<0?'faltam':'sobram'}</small></span></div>`});
+  h+=`</div><div class="lgr-tot"><span>Reservado ${n0(tR)} · saiu ${n0(tS)}${tR?' ('+Math.round(tS/tR*100)+'%)':''} · falta sair ${n0(tRt)}</span><b style="color:${tSob<0?'#ff8a65':'var(--gold,#c9a24d)'}">${tSob<0?'faltam '+n0(-tSob):n0(tSob)+' sobram'}</b></div>`;
+  h+=`<div class="k" style="margin:16px 4px 6px">Por cliente</div>`+cards.join('');
+  if(fora.length)h+=`<p class="mut" style="font-size:12.5px;margin:6px 4px">Sem reserva no período: ${fora.map(([c,q])=>esc(c)+' '+n0(q)).join(' · ')}</p>`;
+  h+=`<button class="btn sec" style="margin-top:10px" onclick="fRes(null)">+ Reserva para outro cliente</button>`;
+  return h}
+function fRes(i){const r=i==null?null:RESL[i];
+  open_(`<h2>${r?'Reserva · '+esc(r.cliente):'Nova reserva'}</h2>${r?'':cliInput('')}<p class="mut" style="font-size:13px;margin-top:4px">Rolos guardados de 15/12 a 05/01. Pode mudar quando o cliente mudar o pedido.</p>${coresInput('fres',r?r.cores:null)}
+    <button class="btn" onclick="sRes(${i==null?'null':i})">Salvar reserva</button>${r?`<button class="btn sec" onclick="(async()=>{if(await pergunta('Tirar a reserva de ${esc(r.cliente).replace(/'/g,'')}?'))sRes(${i},true)})()">Tirar a reserva</button>`:''}`)}
+function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
+  const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){const dono=D.user.dono;return lgMaisView([[['📊','Relatórios',"ir('relat')"],['👥','Clientes',"ir('clientes')"]],[['🔔','Avisos',"ir('avisos')"],['🤖','Vértice',"ir('assist')"],dono&&['🕘','Registro (quem fez o quê)','lgAbreRegistro()']],[['⚙️','Configurações',"ir('config')"]]])}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v28'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v29'})}
 </script>
 </body>
 </html>
