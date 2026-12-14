@@ -1469,7 +1469,7 @@ const LGNAV={relat:'mais',config:'mais',registro:'mais',avisos:'mais',reserva:'e
    reserva de cada cliente por cor; "levou" = retiradas do estoque no período; "em pedido" = encomenda ainda não entregue */
 const RES_INI='2026-12-15',RES_FIM='2027-01-05',RES_ATE='2027-01-10',
   RES_SEM=[['2026-12-15','2026-12-21','15–21/12'],['2026-12-22','2026-12-28','22–28/12'],['2026-12-29','2027-01-05','29/12–05/01']],
-  RES_BASE={Sandy:{Preto:35,Marrom:20,Marfim:35,Rubro:10,Rubi:15},Thaty:{Preto:8,Marrom:8,Branco:8,Rubro:8,Marinho:8,Marfim:5},Guilherme:{Preto:12,Marrom:12,Branco:12},'Rogério':{Preto:24,Marrom:24,Marfim:24},Alexandre:{Preto:6,Marrom:6,Branco:6},'Fabrício':{Preto:5,Marrom:5,Branco:5},'João':{Preto:4,Marrom:4,Branco:2},Renata:{Preto:4,Marrom:3,Branco:3},LOGARI:{Preto:18,Marrom:18,Branco:18,Marinho:18}};
+  RES_BASE={Sandy:{Preto:35,Marrom:20,Marfim:35,Rubro:10,Rubi:15},Thaty:{Preto:8,Marrom:8,Branco:8,Rubro:8,Marinho:8,Marfim:5},Guilherme:{Preto:12,Marrom:12,Branco:12},'Rogério':{Preto:24,Marrom:24,Marfim:24},Alexandre:{Preto:6,Marrom:6,Branco:6},'Fabrício':{Preto:5,Marrom:5,Branco:5},'João':{Preto:4,Marrom:4,Branco:2},Renata:{Preto:4,Marrom:3,Branco:3},LOGARI:{Preto:18,Marrom:18,Branco:18,Marinho:18},'Açucena':{Hera:5}};
 const resAtiva=()=>hoje()<=RES_ATE;
 const nrmC=s=>{const n=String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();return({tati:'thaty',thais:'rogerio'})[n]||n};
 function resLista(){const P=PZ(),o={};for(const c in RES_BASE)o[nrmC(c)]={cliente:c,cores:RES_BASE[c]};
@@ -1515,7 +1515,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){const dono=D.user.dono;return lgMaisView([[['📊','Relatórios',"ir('relat')"],['👥','Clientes',"ir('clientes')"]],[['🔔','Avisos',"ir('avisos')"],['🤖','Vértice',"ir('assist')"],dono&&['🕘','Registro (quem fez o quê)','lgAbreRegistro()']],[['⚙️','Configurações',"ir('config')"]]])}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v31'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v32'})}
 </script>
 </body>
 </html>
