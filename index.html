@@ -1466,7 +1466,7 @@ function vRegistro(){const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':
 
 const LGNAV={relat:'mais',config:'mais',registro:'mais',avisos:'mais',reserva:'estoque'};
 /* ---- RESERVA SC (provisória): de 15/12 a 05/01 não sobe carga do fornecedor ----
-   reserva de cada cliente por cor; "levou" = retiradas do estoque no período; "em pedido" = encomenda ainda não entregue */
+   reserva de cada cliente por cor; "levou" = tudo que saiu do estoque no período (retirada avulsa e baixa de encomenda entregue); "em pedido" = parte da encomenda ainda não entregue */
 const RES_INI='2026-12-15',RES_FIM='2027-01-05',RES_ATE='2027-01-10',
   RES_SEM=[['2026-12-15','2026-12-21','15–21/12'],['2026-12-22','2026-12-28','22–28/12'],['2026-12-29','2027-01-05','29/12–05/01']],
   RES_BASE={Sandy:{Preto:35,Marrom:20,Marfim:35,Rubro:10,Rubi:15},Thaty:{Preto:8,Marrom:8,Branco:8,Rubro:8,Marinho:8,Marfim:5},Guilherme:{Preto:12,Marrom:12,Branco:12},'Rogério':{Preto:24,Marrom:24,Marfim:24},Alexandre:{Preto:6,Marrom:6,Branco:6},'Fabrício':{Preto:5,Marrom:5,Branco:5},'João':{Preto:4,Marrom:4,Branco:2},Renata:{Preto:4,Marrom:3,Branco:3},LOGARI:{Preto:18,Marrom:18,Branco:18,Marinho:18},'Açucena':{Hera:5}};
@@ -1477,7 +1477,7 @@ function resLista(){const P=PZ(),o={};for(const c in RES_BASE)o[nrmC(c)]={client
     if(v&&Object.keys(v).length)o[n]={cliente:(o[n]&&o[n].cliente)||c,cores:v};else delete o[n]}
   return Object.values(o)}
 function resUso(){const U={},nu=n=>U[n]=U[n]||{lev:{},sem:[0,0,0],ped:{},cli:''},sem=d=>RES_SEM.findIndex(([a,b])=>d>=a&&d<=b);
-  (D.inv.retiradas||[]).forEach(x=>{if(x.baixa)return;const d=String(x.data||'').slice(0,10);if(d<RES_INI||d>RES_FIM)return;const u=nu(nrmC(x.cliente)),j=sem(d);u.cli=u.cli||x.cliente;
+  (D.inv.retiradas||[]).forEach(x=>{const d=String(x.data||'').slice(0,10);if(d<RES_INI||d>RES_FIM)return;const u=nu(nrmC(x.cliente)),j=sem(d);u.cli=u.cli||x.cliente;
     for(const k in (x.entregue||{})){const q=+x.entregue[k]||0;u.lev[k]=(u.lev[k]||0)+q;if(j>=0)u.sem[j]+=q}});
   D.vendas.forEach(x=>{const f=faltaEnt(x);if(!f)return;const z=pzV(x);if(z&&z<RES_INI)return;const u=nu(nrmC(x.cliente));u.cli=u.cli||x.cliente;for(const k in f.cores)u.ped[k]=(u.ped[k]||0)+f.cores[k]});
   return U}
@@ -1515,7 +1515,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){const dono=D.user.dono;return lgMaisView([[['📊','Relatórios',"ir('relat')"],['👥','Clientes',"ir('clientes')"]],[['🔔','Avisos',"ir('avisos')"],['🤖','Vértice',"ir('assist')"],dono&&['🕘','Registro (quem fez o quê)','lgAbreRegistro()']],[['⚙️','Configurações',"ir('config')"]]])}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v32'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v33'})}
 </script>
 </body>
 </html>
