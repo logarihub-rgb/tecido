@@ -296,10 +296,16 @@ const dbr=s=>s?s.slice(8,10)+'/'+s.slice(5,7):'—';
 const mesNome=m=>m?MES[+m.slice(5,7)-1]+'/'+m.slice(2,4):'';
 const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* texto dentro de onclick: vira string JS válida (nome com apóstrofo não quebra o botão) */
+const jsq=s=>esc(JSON.stringify(String(s==null?'':s)));
 function store(k,v){try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}if(v&&/_pin$/.test(k))lgGuarda(v)}
 /* login único: o PIN que entrou em um app da Logari fica disponível para os outros neste aparelho */
 function lgPins(){try{return JSON.parse(localStorage.getItem('lg_pins')||'[]')}catch(e){return[]}}
 function lgGuarda(p){const L=lgPins().filter(x=>x!==p);L.unshift(p);try{localStorage.setItem('lg_pins',JSON.stringify(L.slice(0,5)))}catch(e){}}
+/* sair: esquece este PIN no aparelho (inclusive no login único da Logari) e apaga os dados guardados deste app; a fila não enviada fica */
+async function sairApp(){const pin=PIN||getStore('tec_pin');try{if(pin)localStorage.setItem('lg_pins',JSON.stringify(lgPins().filter(x=>x!==pin)))}catch(e){}
+  try{const ks=[];for(let n=0;n<localStorage.length;n++){const k=localStorage.key(n);if(/^tec_(d|ext|chat)_/.test(k)||/^tec_(pin|sanm|avc)$/.test(k))ks.push(k)}ks.forEach(k=>localStorage.removeItem(k))}catch(e){}
+  try{await caches.delete('tec-cfg')}catch(e){}location.reload()}
 function getStore(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
 function loading(on){let e=$('#ld');if(on&&!e){e=document.createElement('div');e.id='ld';e.className='load';e.textContent='Carregando…';document.body.appendChild(e)}if(!on&&e)e.remove()}
@@ -351,7 +357,7 @@ async function esperaSW(){try{if(!navigator.locks||LKR)return;const q=await navi
 let PEG=false,LKR=null;function pegaLock(){if(PEG||!navigator.locks)return;PEG=true;navigator.locks.request('tec-fila',()=>new Promise(r=>{const fim=()=>{PEG=false;LKR=null;r()};if(!ATIVOS.size)return fim();LKR=fim})).catch(()=>{PEG=false})}
 function soltaLock(){if(LKR&&!ATIVOS.size)LKR()}
 let RET=null,RETD=3000;function retenta(){if(RET||!FILA.length)return;RET=setTimeout(()=>{RET=null;if(FILA.length&&document.visibilityState!=='hidden'){RETD=Math.min(RETD*2,30000);processaFila()}},RETD)}
-const TENTA_DE_NOVO=/Sem conexão|lock|timed out|timeout|too many|Exceeded maximum|Tempo limite|tempo esgotado|indispon/i;
+const TENTA_DE_NOVO=/Sem conexão|lock|timed out|timeout|too many|Exceeded maximum|Tempo limite|tempo esgotado|indispon|Service|servi[cç]o|server error|Address unavailable|try again|JSON|pattern/i;
 document.addEventListener('visibilitychange',()=>{if(!FILA.length)return;if(document.visibilityState==='hidden'){if('serviceWorker' in navigator&&'SyncManager' in window)navigator.serviceWorker.ready.then(reg=>reg.sync.register('fila')).catch(()=>{})}else processaFila()});
 // envia vários lançamentos ao mesmo tempo (até 4); os do mesmo pedido continuam na ordem
 const PAR=4,ATIVOS=new Set();let LOTE=0;
@@ -384,7 +390,7 @@ function lixTira(id){store(LIXK,JSON.stringify(lixLe().filter(z=>z.id!==id)));fL
 function lixRest(id){const z=lixLe().find(z=>z.id===id);if(!z)return;store(LIXK,JSON.stringify(lixLe().filter(q=>q.id!==id)));
   if(z.tipo==='pronta')acao('novaRetirada',{cliente:z.cliente,data:z.data,cores:z.cores,kg:z.kg,precoKg:z.precoKg,frete:z.frete});
   else{pzNovo(z.cliente,z.data,z.cores,z.prazo);acao('salvarPedido',{cliente:z.cliente,data:z.data,precoKg:z.precoKg,cores:z.cores,recebido:z.recebido,forcar:true})}}
-async function excluir(i){const x=todas()[i],q=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
+async function excluir(i){const x=porH(i);if(!x)return mudou();const q=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
   if(!await pergunta(`Excluir ${x.tipo==='pronta'?'a retirada':'o pedido'} de ${x.cliente} de ${dbr(x.data)} (${n0(q)} rolos)? Isso não tem volta.`))return;
   lixGuarda(x);
   if(x.tipo==='pronta')acao('excluirRetirada',{linha:x.linha,cliente:x.cliente,data:x.data});else acao('excluirPedido',{aba:x.aba,linha:x.linha,cliente:x.cliente,data:x.data})}
@@ -408,7 +414,7 @@ function aplica(a,p){
     Object.assign(x,{data:p.data,cliente:p.cliente,precoKg:pk,pedido:p.cores,qtdPedido:q,kgPedido:kp,estimado:kp*pk,mes:(p.data||'').slice(0,7)});if(p.recebido!==''&&p.recebido!=null)x.recebido=+p.recebido;
     if(!D.clientes.includes(p.cliente))D.clientes.push(p.cliente)}
   else if(a==='registrarEntrega'){const x=achaV(p.aba,p.linha);if(!x)return;x.dataEntrega=p.data;x.entregue=p.cores;x.qtdEntregue=somaC(p.cores);x.kgEntregue=p.kg;x.valorReal=Math.round(p.kg*x.precoKg*100)/100;if(p.frete!=null)x.frete=+p.frete||0;
-    x.statusEnt=Object.keys(x.pedido||{}).some(k=>(x.pedido[k]||0)>(p.cores[k]||0))?'parcial':'';if(p.doEstoque){x.doEstoque=true;baixaEst(p.append?p.coresParte:p.cores,p.append?p.kgParte:p.kg)}}
+    x.statusEnt=Object.keys(x.pedido||{}).some(k=>(x.pedido[k]||0)>(p.cores[k]||0))?'parcial':'';if(p.doEstoque){x.doEstoque=true;baixaEst(p.append?p.coresParte:p.cores,p.append?p.kgParte:p.kg);(D.inv.retiradas=D.inv.retiradas||[]).push({baixa:true,pend:true,cliente:x.cliente,data:p.data,entregue:p.append?p.coresParte:p.cores,qtdEntregue:somaC(p.append?p.coresParte:p.cores)})}}
   else if(a==='pagamentoVenda'){const x=p.tipo==='pronta'?achaR(p.linha):achaV(p.aba,p.linha);if(!x)return;const novo=p.total!=null&&p.total!==''?+p.total:(x.recebido||0)+(+p.add||0);x.recebido=Math.round(novo*100)/100;if(x.tipo==='pronta'||x.valorReal)x.pago=novo>=totalV(x)-0.01;if(p.pagoFornecedor!=null)x.pagoFornecedor=!!p.pagoFornecedor}
   else if(a==='novaRetirada'){let x=p.linha?achaR(p.linha):null;if(!x){x={tipo:'pronta',aba:D.inv.aba,linha:0,pago:false,recebido:0,fotos:[],rolos:[],pend:true};D.inv.retiradas.push(x);baixaEst(p.cores,p.kg)}
     Object.assign(x,{cliente:p.cliente,data:p.data,mes:(p.data||'').slice(0,7),entregue:p.cores,qtdEntregue:somaC(p.cores),kgEntregue:p.kg,precoKg:p.precoKg,valorReal:Math.round(p.kg*p.precoKg*100)/100});if(p.frete!=null)x.frete=+p.frete||0}
@@ -431,6 +437,12 @@ window.addEventListener('popstate',e=>{
 
 /* ---- dados derivados ---- */
 function todas(){return D.vendas.concat((D.inv.retiradas||[]).filter(r=>!r.baixa))}
+/* cada pedido/retirada tem um número fixo (ligado à chave dele), não a posição na lista: se os dados atualizarem por trás, o formulário continua no mesmo pedido */
+const HXM=new Map(),HXK=[];function hidK(k){let n=HXM.get(k);if(n==null){n=HXK.length;HXK.push(k);HXM.set(k,n)}return n}
+const kX=x=>x?(x.tipo==='pronta'?'R|':'V|')+(x.aba||'')+'|'+(x.linha||0)+'|'+kE(x)+(x.linha?'':'|'+sigC(x)):'';
+const hid=x=>hidK(kX(x)),porH=i=>{const k=HXK[i];return k==null?null:todas().find(x=>kX(x)===k)||null};
+const kF=p=>'F|'+p.linha+'|'+(p.data||'')+'|'+(p.protocolo||''),hidF=p=>hidK(kF(p)),porF=i=>{const k=HXK[i];return k==null?null:(D.inv.pedidos||[]).find(p=>kF(p)===k)||null};
+function mudou(){toast('O pedido mudou. Abra de novo.');return null}
 function meses(){return [...new Set(todas().map(x=>x.mes).filter(Boolean))].sort().reverse()}
 function ultimoMes(){return meses()[0]||''}
 function valorV(x){return x.tipo==='pronta'?x.valorReal:(x.valorReal||x.estimado)}
@@ -483,14 +495,14 @@ async function sanCall(action,p){let pin=null;try{pin=localStorage.getItem('san_
 function sanParse(v){if(v&&typeof v==='object'&&!Array.isArray(v))return v;try{const o=JSON.parse(v||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return {}}}
 async function sanMarcas(){const j=await sanCall('dados',{});SANM=sanParse(((j.data||{}).config||{}).tecSandel);try{localStorage.setItem('tec_sanm',JSON.stringify(SANM))}catch(e){}return SANM}
 function sanBtn(x){if(/^\s*logari\s*$/i.test(x.cliente||''))return '<div class="card" style="font-size:13.5px"><b>Tecido da LOGARI</b><div class="mut" style="margin-top:3px">Vai para o corte pelo app Produção: Tecido › Novo enfesto. Ele cria a ordem Log-P e manda para a fila da Sandel.</div></div>';const c=codCompra(x),on=SANM&&SANM[c];
-  return `<button class="btn ${on?'':'sec'}" id="sanb" onclick="sanTroca('${esc(c)}')"><img src="../corte/icon-192.png" alt="" width="28" height="28" style="border-radius:8px;vertical-align:middle;margin:-4px 8px 0 0">Corte Sandel</button>`}
+  return `<button class="btn ${on?'':'sec'}" id="sanb" onclick="sanTroca(${jsq(c)})"><img src="../corte/icon-192.png" alt="" width="28" height="28" style="border-radius:8px;vertical-align:middle;margin:-4px 8px 0 0">Corte Sandel</button>`}
 async function sanTroca(c){const b=$('#sanb');if(b){b.disabled=true;b.textContent='Conferindo na Sandel…'}
   try{const sabia=!!SANM,m=Object.assign({},await sanMarcas());if(!sabia){if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}return}if(m[c])delete m[c];else m[c]=1;await sanCall('cfg',{k:'tecSandel',v:JSON.stringify(m)});const v=await sanMarcas();
     toast(!!v[c]!==!!m[c]?'A Sandel não gravou. Tente de novo.':(v[c]?'Vai para o Corte Sandel':'Tirada do Corte Sandel'))}catch(e){toast(e.message)}
   if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}}
 function codCompra(x){const p=String(x.protocolo||'');return p&&!/enviando/.test(p)?p:(x.tipo==='pronta'?'PE':'EN')+'-'+String(x.aba||'').replace(/\s+/g,'').slice(0,8)+'-'+x.linha}
 function itemV(x){
-  const s=statusV(x),i=todas().indexOf(x);
+  const s=statusV(x),i=hid(x);
   const qt=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
   const val=totalV(x),fal=aReceber(x);
   return `<button class="item" onclick="detV(${i})"><div class="row sp"><b>${esc(x.cliente)}</b><span class="pill ${s.c}">${s.t}</span></div>
@@ -509,11 +521,11 @@ function pzNovo(c,d,cores,pe){const L=c+'|'+d,P=PZ();if(L in P){const v=P[L];tod
   if(pe){const A=PPZ().slice();A.push({L,s:sigO(cores),d:pe,t:Date.now()});ppzSet(A)}}
 function ppzResolve(){const A0=PPZ();if(!A0.length||!D)return;const P=PZ(),fz=[];const A=A0.filter(p=>{const c=todas().filter(y=>y.cliente+'|'+y.data===p.L&&sigC(y)===p.s&&kE(y)!==p.L);if(!c.length)return Date.now()-p.t<6048e5;const sem=c.filter(y=>!(kE(y) in P));if(sem.length)fz.push([kE(sem[sem.length-1]),p.d]);return false});
   if(A.length!==A0.length)ppzSet(A);fz.forEach(([k,d])=>acao('prazoEntrega',{chave:k,data:d},false))}
-function moveEnt(i,n){const x=todas()[i],H=hoje();let z=somaDia(pzV(x)||H,n);if(z<H)z=H;setPz(x,z)}
-function dataEnt(i,z){setPz(todas()[i],z||'')}
+function moveEnt(i,n){const x=porH(i),H=hoje();if(!x)return mudou();let z=somaDia(pzV(x)||H,n);if(z<H)z=H;setPz(x,z)}
+function dataEnt(i,z){const x=porH(i);if(!x)return mudou();setPz(x,z||'')}
 function stHTML(st){const ks=D.cores.filter(k=>st[k]);return ks.map(k=>`<span><i style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)} <b style="${st[k]<0?'color:#ff8a65':''}">${st[k]<0?'faltam '+n0(-st[k]):n0(st[k])}</b></span>`).join('')||'<span class="mut">Estoque zerado</span>'}
 const vEnt=x=>{const f=faltaEnt(x);return f?f.qtde*(+x.kgRolo||+D.padrao.kgRolo||19.3)*(+x.precoKg||+D.padrao.precoKg||0):0};
-function selInfo(){const T=todas(),st=Object.assign({},D.inv.estoque.cores),tot={},L=[];let r=0,v=0;SEL.forEach(i=>{const x=T[i],f=x&&faltaEnt(x);if(!f)return;L.push(x);v+=vEnt(x);for(const k in f.cores){st[k]=(st[k]||0)-f.cores[k];tot[k]=(tot[k]||0)+f.cores[k];r+=f.cores[k]}});return {L,st,tot,r,v}}
+function selInfo(){const T=todas(),st=Object.assign({},D.inv.estoque.cores),tot={},L=[];let r=0,v=0;SEL.forEach(i=>{const k=HXK[i],x=k==null?null:T.find(y=>kX(y)===k),f=x&&faltaEnt(x);if(!f)return;L.push(x);v+=vEnt(x);for(const k in f.cores){st[k]=(st[k]||0)-f.cores[k];tot[k]=(tot[k]||0)+f.cores[k];r+=f.cores[k]}});return {L,st,tot,r,v}}
 function barraSel(){if(!SEL.size)return '';const {L,st,r,v}=selInfo();
   return `<div class="selbar"><div class="row sp" style="font-size:12px;color:var(--mut)"><span>${L.length} pedido${L.length===1?'':'s'} · ${n0(r)} rolos · <b style="color:var(--gold,#c9a24d)">${brl(v)}</b> · fica no estoque:</span><button class="selx" onclick="SEL.clear();render()">Limpar</button></div><div class="ge-c">${stHTML(st)}</div><button class="btn" style="margin:10px 0 0;padding:10px" onclick="fCarga()">🚚 Juntar numa carga</button></div>`}
 function fCarga(){const {L,st,tot,r,v}=selInfo();if(!L.length)return toast('Marque os pedidos da carga');
@@ -535,7 +547,7 @@ function gruposEntrega(l){const H=hoje(),ent=l.filter(x=>faltaEnt(x)),resto=l.fi
     L.forEach(x=>{const f=faltaEnt(x);for(const c in f.cores){tot[c]=(tot[c]||0)+f.cores[c];r+=f.cores[c];st[c]=(st[c]||0)-f.cores[c]}});
     const tit=k==='0sem'?'Sem dia marcado':k==='1atr'?'Atrasados':diaTxt(z);
     h+=`<div class="ge-d" style="border-color:${cor}66"><div class="row sp"><b style="color:${cor}">${tit}</b><small>${L.length} cliente${L.length===1?'':'s'} · <b>${n0(r)} rolos</b></small></div><div class="ge-c" style="margin-top:5px">${Object.entries(tot).map(([c,n])=>`<span><i style="background:${COR_HEX[c]||'#888'}"></i>${esc(c)} <b>${n0(n)}</b></span>`).join('')}</div></div>`;
-    L.forEach(x=>{const ix=todas().indexOf(x),on=SEL.has(ix);
+    L.forEach(x=>{const ix=hid(x),on=SEL.has(ix);
       h+=`<div class="ge-i${on?' on':''}" style="border-left-color:${cor}"><button class="ge-ck" onclick="selV(${ix})" aria-label="Selecionar">${on?'✓':''}</button><div class="ge-b">${itemV(x)}<div class="ge-mv"><button onclick="moveEnt(${ix},-1)">◀ adiantar</button><input type="date" value="${pzV(x)}" onchange="dataEnt(${ix},this.value)" aria-label="Dia da entrega"><button onclick="moveEnt(${ix},1)">adiar ▶</button></div></div></div>`});
     const fal=D.cores.filter(c=>st[c]<0);
     h+=`<details class="ge-f"><summary>Fica no estoque${fal.length?` · <b style="color:#ff8a65">falta ${fal.map(c=>esc(c)+' '+n0(-st[c])).join(', ')}</b>`:''}</summary><div class="ge-c">${stHTML(st)}</div>${Object.keys(ch).length?`<div class="ge-ch">inclui chegada: ${Object.entries(ch).map(([c,n])=>esc(c)+' '+n0(n)).join(' · ')}</div>`:''}</details>`});
@@ -567,7 +579,7 @@ function tabCores(a,b,la,lb){
   return `<table><tr><th>Cor</th><th>${la}</th>${b?`<th>${lb}</th>`:''}</tr>${ks.map(k=>`<tr><td><span class="dot" style="background:${COR_HEX[k]}"></span> ${k}</td><td>${a&&a[k]||'—'}</td>${b?`<td>${b[k]||'—'}</td>`:''}</tr>`).join('')}</table>`;
 }
 function detV(i){
-  const x=todas()[i],s=statusV(x),dono=D.user.dono,fal=aReceber(x),rec=x.recebido||0;
+  const x=porH(i);if(!x)return mudou();const s=statusV(x),dono=D.user.dono,fal=aReceber(x),rec=x.recebido||0;
   if(x.pend)return open_(`<h2>${esc(x.cliente)}</h2><p class="mut">Lançamento ainda não enviado para a planilha. Assim que tiver sinal ele sobe sozinho; depois disso dá para editar.</p>`);
   let h=`<div class="row sp"><h2>${esc(x.cliente)}</h2><span class="pill ${s.c}">${s.t}</span></div>`;
   const fin=`<tr><td>Tecido</td><td>${brl(valorV(x))}</td></tr>${x.frete?`<tr><td>Frete</td><td>${brl(x.frete)}</td></tr>`:''}<tr><td><b>Total</b></td><td><b>${brl(totalV(x))}</b></td></tr><tr><td>Recebido</td><td>${brl(rec)}</td></tr>${fal>0.01?`<tr><td><b>Falta receber</b></td><td><b style="color:var(--warn)">${brl(fal)}</b></td></tr>`:rec-totalV(x)>0.01&&x.tipo!=='pronta'&&x.dataEntrega?`<tr><td>A devolver</td><td>${brl(rec-totalV(x))}</td></tr>`:''}${x.nfValor?`<tr><td>Valor na nota fiscal</td><td>${brl(x.nfValor)}</td></tr>`:''}${x.nf?`<tr><td>Nota fiscal (custo)</td><td>${brl(x.nf)}</td></tr>`:''}`;
@@ -581,7 +593,7 @@ function detV(i){
     ${dono?`<tr><td>Lucro</td><td style="color:var(--ok);font-weight:700">${brl(x.lucro)}</td></tr><tr><td>Fornecedor pago</td><td>${x.pagoFornecedor?'Sim':'Não'}</td></tr>`:''}</table></div>`;
   }
   const fe=x.dataEntrega?faltaEnt(x):null;
-  if(fe)h+=`<div class="card alert"><b>Falta entregar: ${faltaTxt(fe)}</b><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fEntrega(${i},true)">Entregar o restante</button><button class="btn sec" style="margin:0" onclick="(async()=>{if(await pergunta('Encerrar o pedido? O que falta não será mais entregue.'))acao('salvarExtras',{aba:'${esc(x.aba)}',linha:${x.linha},cliente:'${esc(x.cliente)}',status:'encerrado'})})()">Encerrar</button></div></div>`;
+  if(fe)h+=`<div class="card alert"><b>Falta entregar: ${faltaTxt(fe)}</b><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fEntrega(${i},true)">Entregar o restante</button><button class="btn sec" style="margin:0" onclick="(async()=>{if(await pergunta('Encerrar o pedido? O que falta não será mais entregue.'))acao('salvarExtras',{aba:${jsq(x.aba)},linha:${x.linha},cliente:${jsq(x.cliente)},status:'encerrado'})})()">Encerrar</button></div></div>`;
   const entregue=x.tipo==='pronta'||x.dataEntrega;
   h+=sanBtn(x);
   if(entregue)h+=`<button class="btn wa" onclick="whatsV(${i},this)">WhatsApp + fotos${x.fotos&&x.fotos.length?' ('+x.fotos.length+')':''}</button>`;
@@ -604,18 +616,18 @@ function cliInput(v){return `<label>Cliente</label><input id="fcli" list="lcli" 
 const val=id=>$('#'+id).value;
 
 function fPedido(i){
-  const x=i!=null?todas()[i]:null;
+  const x=i!=null?porH(i):null;if(i!=null&&!x)return mudou();
   open_(`<h2>${x?'Editar pedido':'Novo pedido (encomenda)'}</h2>${cliInput(x&&x.cliente)}
-  <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${x?x.data:hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${x?x.precoKg:D.padrao.precoKg}"></div></div>
+  <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${x?x.data:hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${String(x?x.precoKg:D.padrao.precoKg).replace('.',',')}"></div></div>
   <label>Entregar em <span class="mut" style="font-weight:400">(vazio = esta semana)</span></label><input id="fpe" type="date" value="${x?pzV(x):''}">
   <label>Rolos por cor</label>${coresInput('fc',x&&x.pedido)}
   <p class="mut" id="fres"></p>
-  <label>Valor já recebido (R$)</label><input id="frec" inputmode="decimal" value="${x&&x.recebido||''}" placeholder="0,00">
-  <button class="btn" onclick="sPedido(${x?`'${esc(x.aba)}',${x.linha}`:''})">Salvar</button>`);
+  <label>Valor já recebido (R$)</label><input id="frec" inputmode="decimal" value="${String(x&&x.recebido||'').replace('.',',')}" placeholder="0,00">
+  <button class="btn" onclick="sPedido(${x?`${jsq(x.aba)},${x.linha}`:''})">Salvar</button>`);
   const up=()=>{const t=Object.values(lerCores('fc')).reduce((a,b)=>a+b,0),k=t*D.padrao.kgRolo;$('#fres').textContent=`${t} rolos ≈ ${kg(k)} ≈ ${brl(k*num(val('fpk')))}`};
   $('#fc').addEventListener('input',up);$('#fpk').addEventListener('input',up);up();
 }
-const num=s=>{s=String(s==null?'':s).trim();if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return +s||0};
+const num=s=>{s=String(s==null?'':s).replace(/R\$/gi,'').replace(/\s+/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return +s||0};
 async function sPedido(aba,linha){const c=val('fcli').trim();if(!c)return toast('Informe o cliente');const cores=lerCores('fc');if(!Object.keys(cores).length)return toast('Informe os rolos');
   const P={aba,linha,cliente:c,data:val('fdt'),precoKg:num(val('fpk')),cores,recebido:val('frec')?num(val('frec')):''};
   if(!linha){const ig=D.vendas.find(x=>x.cliente===c&&x.data===P.data&&D.cores.every(k=>(x.pedido[k]||0)===(cores[k]||0)));if(ig){if(!await pergunta('Já existe um pedido igual de '+c+' nesse dia. Lançar outro mesmo assim?'))return;P.forcar=true}}
@@ -628,7 +640,7 @@ function blocoFotos(i){return `<div class="card" style="margin-top:12px"><div cl
   <div class="rolos" id="frolos"></div><div id="ftot"></div></div>`}
 let RESTO=false;
 function fEntrega(i,resto){
-  const x=todas()[i];ROLOS=[];RESTO=!!resto;const fe=resto?faltaEnt(x):null;
+  const x=porH(i);if(!x)return mudou();ROLOS=[];RESTO=!!resto;const fe=resto?faltaEnt(x):null;
   open_(`<h2>${resto?'Restante':'Entrega'} · ${esc(x.cliente)}</h2><p class="mut" style="margin:0">${esc(x.protocolo)} · pedido de ${n0(x.qtdPedido)} rolos${resto?' · já entregues '+n0(x.qtdEntregue)+' ('+kg(x.kgEntregue)+')':''}</p>${blocoFotos(i)}
   <label>Data da entrega</label><input id="fdt" type="date" value="${resto?hoje():(x.dataEntrega||hoje())}">
   <label>${resto?'Rolos desta entrega':'Rolos entregues por cor'}</label>${coresInput('fc',resto?fe.cores:(x.qtdEntregue?x.entregue:x.pedido))}
@@ -645,7 +657,7 @@ async function garanteFotos(){const F=ROLOS.filter(r=>r.b64&&!r.foto);if(!F.leng
     catch(e){if(/rate limit/i.test(e.message))OCR_PAUSA=Math.max(OCR_PAUSA,Date.now()+3000);await new Promise(z=>setTimeout(z,900))}}}
   const n=ROLOS.filter(r=>r.b64&&!r.foto).length;if(!n)return true;
   return await pergunta(n+(n>1?' fotos não subiram':' foto não subiu')+' para o Drive. Salvar assim mesmo? O link das fotos vai sem '+(n>1?'elas.':'ela.'))}
-async function sEntrega(i){if(precisaConferir())return;if(!await garanteFotos())return;const x=todas()[i],p={aba:x.aba,linha:x.linha,data:val('fdt'),cores:lerCores('fc'),kg:num(val('fkg')),frete:num(val('ffr')),doEstoque:!x.doEstoque&&!(D.inv.retiradas||[]).some(r=>r.cliente===x.cliente&&r.data===val('fdt')&&(r.qtdEntregue||0)===Object.values(lerCores('fc')).reduce((a,b)=>a+(+b||0),0))};
+async function sEntrega(i){if(precisaConferir())return;if(!await garanteFotos())return;const x=porH(i);if(!x)return mudou();const p={aba:x.aba,linha:x.linha,data:val('fdt'),cores:lerCores('fc'),kg:num(val('fkg')),frete:num(val('ffr')),doEstoque:!x.doEstoque&&!(D.inv.retiradas||[]).some(r=>r.cliente===x.cliente&&r.data===val('fdt')&&(r.qtdEntregue||0)===Object.values(lerCores('fc')).reduce((a,b)=>a+(+b||0),0))};
   if(RESTO){const c=Object.assign({},x.entregue);for(const k in p.cores)c[k]=(c[k]||0)+p.cores[k];p.cores=c;p.kg=Math.round(((x.kgEntregue||0)+p.kg)*100)/100;p.frete=Math.round(((x.frete||0)+p.frete)*100)/100;p.coresParte=lerCores('fc');p.kgParte=num(val('fkg'));p.append=true;p.doEstoque=true}
   if(ROLOS.some(r=>r.st==='lendo'||r.st==='fila'))return toast('Espere terminar a leitura das fotos');
   if(ROLOS.length){p.rolos=rolosOk();p.fotos=fotosOk()}acao('registrarEntrega',p)}
@@ -777,7 +789,7 @@ async function compartilha(t,b64s){
   window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
   if(files.length)toast('Este celular não envia fotos direto. Texto copiado.');
 }
-async function whatsForm(i,btn){if(precisaConferir())return;if(!await garanteFotos())return;const x=todas()[i],k=num(val('fkg'));if(!k)return toast('Informe os quilos');
+async function whatsForm(i,btn){if(precisaConferir())return;if(!await garanteFotos())return;const x=porH(i);if(!x)return mudou();const k=num(val('fkg'));if(!k)return toast('Informe os quilos');
   const b=ROLOS.filter(r=>r.b64).map(r=>r.b64),ids=ROLOS.map(r=>r.foto).filter(Boolean);
   const rec=RESTO?Math.max(0,Math.round(((x.recebido||0)-totalV(x))*100)/100):(x.recebido||0);
   const t=msgCliente(x,{cores:lerCores('fc'),kg:k,preco:x.precoKg||num(val('fpk')),frete:num(val('ffr')),rec,data:val('fdt'),fotos:b.length,resto:RESTO});
@@ -791,7 +803,7 @@ async function enviaComLink(t,ids,cli,btn,b64s){const key=ids.join(',');
     if(btn){btn.disabled=false;btn.textContent='Enviar agora';btn.onclick=()=>compartilha(t+LINKS[key],[])}else compartilha(t+LINKS[key],[])}
   catch(e){if(btn){btn.disabled=false;btn.textContent=txt0}toast('Não consegui gerar o link: '+e.message);if(b64s&&b64s.length&&btn){btn.textContent='Enviar com as fotos';btn.onclick=()=>compartilha(t,b64s)}}}
 let FOTOS_CACHE={};
-async function whatsV(i,btn){const x=todas()[i];
+async function whatsV(i,btn){const x=porH(i);if(!x)return mudou();
   const o={cores:x.entregue,kg:x.kgEntregue,preco:x.precoKg,frete:x.frete,rec:x.recebido||0,data:x.data||x.dataEntrega,fotos:(x.fotos||[]).length};
   const t=msgCliente(x,o),ids=x.fotos||[];
   if(!ids.length)return compartilha(t,[]);
@@ -802,12 +814,12 @@ async function whatsV(i,btn){const x=todas()[i];
   try{const r=await call('fotos',{ids},true);FOTOS_CACHE[key]=r.fotos.filter(f=>f.b64).map(f=>f.b64);btn.textContent='Enviar agora ('+FOTOS_CACHE[key].length+' fotos)';btn.disabled=false;btn.onclick=()=>compartilha(t,FOTOS_CACHE[key])}
   catch(e){btn.disabled=false;btn.textContent='WhatsApp + fotos';toast(e.message)}}
 function fPagto(i){
-  const x=todas()[i],tot=totalV(x),rec=x.recebido||0,fal=aReceber(x);
+  const x=porH(i);if(!x)return mudou();const tot=totalV(x),rec=x.recebido||0,fal=aReceber(x);
   open_(`<h2>Recebimento · ${esc(x.cliente)}</h2>
   <div class="card"><table><tr><td>Total ${x.frete?'(com frete)':''}</td><td><b>${brl(tot)}</b></td></tr><tr><td>Já recebido</td><td>${brl(rec)}</td></tr><tr><td><b>Falta</b></td><td><b style="color:${fal>0.01?'var(--warn)':'var(--ok)'}">${brl(fal)}</b></td></tr></table></div>
   <label>Recebi agora (R$)</label><input id="frec" inputmode="decimal" value="${fal>0.01?String(fal.toFixed(2)).replace('.',','):''}">
-  <button class="btn" onclick="const v=num(val('frec'));if(!v)return toast('Informe o valor');acao('pagamentoVenda',{tipo:'${x.tipo}',aba:'${esc(x.aba)}',linha:${x.linha},add:v})">Registrar recebimento</button>
-  <button class="btn sec" onclick="(async()=>{const v=await pedeValor('Total já recebido (R$):','${String(rec).replace('.',',')}');if(v!==null)acao('pagamentoVenda',{tipo:'${x.tipo}',aba:'${esc(x.aba)}',linha:${x.linha},total:num(v)})})()">Corrigir total recebido</button>`);
+  <button class="btn" onclick="const v=num(val('frec'));if(!v)return toast('Informe o valor');acao('pagamentoVenda',{tipo:'${x.tipo}',aba:${jsq(x.aba)},linha:${x.linha},add:v})">Registrar recebimento</button>
+  <button class="btn sec" onclick="(async()=>{const v=await pedeValor('Total já recebido (R$):','${String(rec).replace('.',',')}');if(v!==null)acao('pagamentoVenda',{tipo:'${x.tipo}',aba:${jsq(x.aba)},linha:${x.linha},total:num(v)})})()">Corrigir total recebido</button>`);
 }
 // ---- NOTA FISCAL (documento para o contador) ----
 function kgMedio(x,cor){const r=(x.rolos||[]).filter(z=>z.cor===cor&&+z.kg>0);if(r.length)return r.reduce((s,z)=>s+ +z.kg,0)/r.length;return x.qtdEntregue?x.kgEntregue/x.qtdEntregue:D.padrao.kgRolo}
@@ -816,10 +828,10 @@ let NFX=null;
 let NFEMP=0;
 const empresas=n=>(D.cadastro||[]).filter(c=>c.cliente.toLowerCase()===String(n).toLowerCase());
 function fNF(i){
-  const x=todas()[i];NFX=i;NFEMP=0;const emps=empresas(x.cliente),cad=emps[0];
+  const x=porH(i);if(!x)return mudou();NFX=i;NFEMP=0;const emps=empresas(x.cliente),cad=emps[0];
   const cs=Object.keys(x.entregue||{}).filter(c=>x.entregue[c]);
   open_(`<h2>Nota fiscal · ${esc(x.cliente)}</h2>
-  ${cad?'':`<div class="card alert"><b>Cliente sem cadastro.</b> <button class="btn sec" style="margin-top:8px" onclick="fCliente('${esc(x.cliente)}')">Cadastrar dados da empresa</button></div>`}
+  ${cad?'':`<div class="card alert"><b>Cliente sem cadastro.</b> <button class="btn sec" style="margin-top:8px" onclick="fCliente(${jsq(x.cliente)})">Cadastrar dados da empresa</button></div>`}
   ${emps.length>1?`<label>Faturar em qual CNPJ?</label><div class="chips" id="nfemp">${emps.map((e,j)=>`<button class="${j?'':'on'}" onclick="NFEMP=${j};document.querySelectorAll('#nfemp button').forEach((b,k)=>b.classList.toggle('on',k===${j}));textoNF()">${esc((e.fantasia||e.razao||e.cnpj).split(' ').slice(0,3).join(' '))}<br><small>${esc(e.cnpj)}</small></button>`).join('')}</div>`:''}
   <p class="mut" style="margin:0">Quantos rolos de cada cor vão na nota (o cliente decide):</p>
   <div class="cores" id="fnf">${cs.map(k=>`<div class="cor"><span><i class="dot" style="background:${COR_HEX[k]}"></i>${k} <small class="mut">de ${x.entregue[k]}</small></span><span class="step"><button type="button" onclick="stp(this,-1)">−</button><input inputmode="numeric" data-c="${k}" value="${x.entregue[k]}"><button type="button" onclick="stp(this,1)">+</button></span></div>`).join('')}</div>
@@ -831,7 +843,7 @@ function fNF(i){
   $('#fnf').addEventListener('input',textoNF);textoNF();
 }
 function textoNF(){
-  const x=todas()[NFX],cad=empresas(x.cliente)[NFEMP]||{},q=lerCores('fnf');
+  const x=porH(NFX);if(!x)return mudou();const cad=empresas(x.cliente)[NFEMP]||{},q=lerCores('fnf');
   const E=Object.entries(q),kks=E.map(([c,n])=>Math.round(kgMedio(x,c)*n*100)/100);
   const tudo=E.length&&E.every(([c,n])=>n===(x.entregue||{})[c])&&Object.keys(x.entregue||{}).filter(c=>x.entregue[c]).length===E.length;
   if(tudo&&x.kgEntregue){const d=Math.round((x.kgEntregue-kks.reduce((a,b)=>a+b,0))*100)/100;if(Math.abs(d)<1)kks[kks.length-1]=Math.round((kks[kks.length-1]+d)*100)/100}
@@ -843,7 +855,7 @@ function textoNF(){
 let NFX_T=null;
 function docImg(titulo,t){const L=t.split('\n'),W=900,lh=34,c=document.createElement('canvas');c.width=W;c.height=120+L.length*lh;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,c.height);
   g.fillStyle='#111';g.font='bold 34px Georgia,serif';g.fillText(titulo,40,64);g.font='26px "Courier New",monospace';L.forEach((l,i)=>g.fillText(l,40,120+i*lh));return c.toDataURL('image/jpeg',.92).split(',')[1]}
-async function cobraNF(){const x=todas()[NFX];if(!NFX_T)return;const v=Math.round(NFX_T.tv*0.01*100)/100;
+async function cobraNF(){const x=porH(NFX);if(!x)return mudou();if(!NFX_T)return;const v=Math.round(NFX_T.tv*0.01*100)/100;
   const msg=`Olá, ${x.cliente}! Segue a solicitação da nota fiscal:\n\n${NFX_T.t}\n\n*Valor da emissão da NF (1%): ${brl(v)}*`+PIX;
   acao('nfRegistrar',{aba:x.aba,linha:x.linha,cliente:x.cliente,valorNota:NFX_T.tv},false);
   await compartilha(msg,[docImg('Solicitação de nota fiscal',NFX_T.t)])}
@@ -853,7 +865,7 @@ function fCaixaNF(){const C=D.nfCaixa||{saldo:0,aReceber:0,itens:[]},ar=C.itens.
   ${ar.length?`<div class="k" style="margin:12px 4px 6px">A receber</div>`+ar.map(x=>`<div class="card"><div class="row sp"><div><b>${esc(x.cliente)}</b><div class="mut" style="font-size:12.5px">${dbr(x.data)} · nota de ${brl(x.nota)}</div></div><b>${brl(x.valor)}</b></div><button class="btn" style="margin-top:8px;padding:9px" onclick="acao('nfRecebido',{linha:${x.linha}})">Cliente pagou</button></div>`).join(''):''}
   <label>Repassar (pagamento da NF)</label><div class="row" style="gap:8px"><input id="nfrep" inputmode="decimal" value="${String(C.saldo).replace('.',',')}" style="flex:1"><button class="btn" style="width:auto;margin:0;padding:10px 14px" onclick="(async()=>{const v=num(val('nfrep'));if(v>0&&await pergunta('Registrar repasse de '+brl(v)+'?'))acao('nfRepasse',{valor:v})})()">Repassei</button></div>
   ${fe.length?`<div class="k" style="margin:14px 4px 6px">Histórico</div><div class="card">${fe.map(x=>`<div class="row sp" style="font-size:13px;margin:5px 0"><span>${dbr(x.em||x.data)} · ${esc(x.cliente)}</span><b style="color:${x.valor<0?'var(--bad)':'var(--ok)'}">${x.valor<0?'−'+brl(-x.valor):'+'+brl(x.valor)}</b></div>`).join('')}</div>`:''}`)}
-function enviaNF(){const x=todas()[NFX];if(!NFX_T)return;
+function enviaNF(){const x=porH(NFX);if(!x)return mudou();if(!NFX_T)return;
   const msg='*Nota fiscal — '+x.cliente+'*\n\n'+NFX_T.t;
   acao('salvarNF',{aba:x.aba,linha:x.linha,tipo:x.tipo,cliente:x.cliente,valor:NFX_T.tv},false);
   acao('nfRegistrar',{aba:x.aba,linha:x.linha,cliente:x.cliente,valorNota:NFX_T.tv},false);
@@ -863,7 +875,7 @@ function enviaNF(){const x=todas()[NFX];if(!NFX_T)return;
 function vClientes(){
   const cad=D.cadastro||[],tem=n=>cad.some(c=>c.cliente.toLowerCase()===n.toLowerCase());
   let h=`<button class="btn" style="margin:0 0 12px" onclick="fCliente('')">+ Cadastrar cliente</button>`;
-  h+=D.clientes.filter(c=>!/^(LOGARI|INVENT[AÁ]RIO)$/i.test(c)).map(c=>{const es=empresas(c),x=es[0];return `<button class="item" onclick="fCliente('${esc(c)}')"><div class="row sp"><b>${esc(c)}</b><span class="pill ${x?'ok':'pe'}">${es.length>1?es.length+' CNPJs':x?'Cadastro OK':'Sem dados'}</span></div>${es.map(e=>`<div class="mut" style="font-size:13px">${esc(e.razao)} · ${esc(e.cnpj)}</div>`).join('')}</button>`}).join('');
+  h+=D.clientes.filter(c=>!/^(LOGARI|INVENT[AÁ]RIO)$/i.test(c)).map(c=>{const es=empresas(c),x=es[0];return `<button class="item" onclick="fCliente(${jsq(c)})"><div class="row sp"><b>${esc(c)}</b><span class="pill ${x?'ok':'pe'}">${es.length>1?es.length+' CNPJs':x?'Cadastro OK':'Sem dados'}</span></div>${es.map(e=>`<div class="mut" style="font-size:13px">${esc(e.razao)} · ${esc(e.cnpj)}</div>`).join('')}</button>`}).join('');
   return h;
 }
 let CLE=null;
@@ -871,7 +883,7 @@ function fCliente(nome,j){
   const es=nome?empresas(nome):[],nova=j==='nova',x=nova?{cliente:nome}:(es[j||0]||{cliente:nome});CLE={nome,linha:nova?0:(x.linha||0),nova:nova||!es.length,arquivo:x.arquivo||''};
   const f=(id,lab,im)=>`<label>${lab}</label><input id="cl_${id}" value="${esc(x[id]||'')}" ${im?'inputmode="numeric"':''}>`;
   open_(`<h2>${nome?esc(nome):'Novo cliente'}</h2>
-  ${es.length>1||(es.length&&nova)?`<div class="chips">${es.map((e,k)=>`<button class="${!nova&&k===(j||0)?'on':''}" onclick="fCliente('${esc(nome)}',${k})">${esc(e.cnpj||e.razao||'CNPJ '+(k+1))}</button>`).join('')}${nova?'<button class="on">Novo CNPJ</button>':''}</div>`:''}
+  ${es.length>1||(es.length&&nova)?`<div class="chips">${es.map((e,k)=>`<button class="${!nova&&k===(j||0)?'on':''}" onclick="fCliente(${jsq(nome)},${k})">${esc(e.cnpj||e.razao||'CNPJ '+(k+1))}</button>`).join('')}${nova?'<button class="on">Novo CNPJ</button>':''}</div>`:''}
   ${nome?'':f('cliente','Nome no app')}
   <div class="card" style="margin-top:10px"><div class="row sp"><div><div class="k">Cartão CNPJ</div><div class="mut" style="font-size:12px" id="clres">Foto ou PDF: preenche tudo sozinho${x.arquivo?' · arquivo salvo ✓':''}</div></div><label class="btn" style="width:auto;margin:0;padding:10px 12px;cursor:pointer">📄 Ler<input type="file" accept="image/*,application/pdf" style="display:none" onchange="lerCartao(this.files[0]);this.value=''"></label></div></div>
   <label>CNPJ</label><div class="row" style="gap:8px"><input id="cl_cnpj" value="${esc(x.cnpj||'')}" inputmode="numeric" style="flex:1"><button class="btn sec" style="width:auto;margin:0;padding:10px 12px" onclick="lerCartao(null)">Buscar</button></div>
@@ -879,8 +891,8 @@ function fCliente(nome,j){
   ${f('rua','Rua e número')}<div class="grid2"><div>${f('bairro','Bairro')}</div><div>${f('cep','CEP')}</div></div>
   <div class="grid2"><div>${f('cidade','Cidade')}</div><div>${f('uf','UF')}</div></div>${f('tel','Telefone')}${f('obs','Observação')}
   <button class="btn" onclick="sCliente()">Salvar cadastro</button>
-  ${nome&&es.length&&!nova?`<button class="btn sec" onclick="fCliente('${esc(nome)}','nova')">+ Adicionar outro CNPJ</button>`:''}
-  ${nome&&es.length>1&&!nova?`<button class="btn sec" style="color:var(--bad);border-color:#6a2f20" onclick="(async()=>{if(await pergunta('Remover o CNPJ ${esc(x.cnpj)} de ${esc(nome)}?'))acao('excluirEmpresa',{cliente:'${esc(nome)}',linha:${x.linha}})})()">Remover este CNPJ</button>`:''}`)}
+  ${nome&&es.length&&!nova?`<button class="btn sec" onclick="fCliente(${jsq(nome)},'nova')">+ Adicionar outro CNPJ</button>`:''}
+  ${nome&&es.length>1&&!nova?`<button class="btn sec" style="color:var(--bad);border-color:#6a2f20" onclick="(async()=>{if(await pergunta(${jsq('Remover o CNPJ '+(x.cnpj==null?'':x.cnpj)+' de '+nome+'?')}))acao('excluirEmpresa',{cliente:${jsq(nome)},linha:${x.linha}})})()">Remover este CNPJ</button>`:''}`)}
 async function lerCartao(file){
   const cnpj=val('cl_cnpj').replace(/\D/g,'');if(!file&&cnpj.length!==14)return toast('Digite o CNPJ completo ou leia o cartão');
   $('#clres').textContent=file?'Lendo o cartão…':'Buscando na Receita…';
@@ -894,9 +906,9 @@ function sCliente(){const p={};['cliente','razao','cnpj','ie','rua','bairro','ce
   p.arquivo=CLE.arquivo;if(CLE.linha)p.linha=CLE.linha;if(CLE.nova)p.nova=true;
   acao('salvarCliente',p);if(NFX!=null&&$('#nftxt'))textoNF()}
 function fRetirada(i){
-  const x=i!=null?todas()[i]:null;ROLOS=[];RESTO=false;
+  const x=i!=null?porH(i):null;if(i!=null&&!x)return mudou();ROLOS=[];RESTO=false;
   open_(`<h2>${x?'Editar retirada':'Retirada (pronta entrega)'}</h2><p class="mut">Sai do estoque do ${esc(D.inv.aba)}</p>${cliInput(x&&x.cliente)}${blocoFotos(i==null?-1:i)}
-  <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${x?x.data:hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${x?x.precoKg:D.padrao.precoKg}"></div></div>
+  <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${x?x.data:hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${String(x?x.precoKg:D.padrao.precoKg).replace('.',',')}"></div></div>
   <label>Rolos por cor</label>${coresInput('fc',x&&x.entregue)}
   <div class="grid2"><div><label>Quilos (peso real)</label><input id="fkg" inputmode="decimal" value="${x&&x.kgEntregue?String(x.kgEntregue).replace('.',','):''}"></div><div><label>Frete do cliente (R$)</label><input id="ffr" inputmode="decimal" value="${x&&x.frete?String(x.frete).replace('.',','):''}" placeholder="0,00"></div></div>
   <button class="btn" onclick="sRet(${x?x.linha:''})">Salvar retirada</button>${x?`<button class="btn wa" onclick="whatsForm(${i},this)">WhatsApp + fotos</button>`:''}<p class="mut" id="lgnota" style="font-size:12.5px;display:none">LOGARI: preço de custo do fornecedor, sem lucro. Os rolos pesados aparecem no app Produção Logari para escolher em cada lote.</p>`);
@@ -979,7 +991,7 @@ function projetar(){const S=sugestao(),tot=S.linhas.reduce((a,l)=>a+l.q,0);
   <div style="font-size:13px;margin-top:8px"><b>${n0(tot)} rolos</b> preenchidos abaixo · ajuste o que quiser antes de salvar.</div>`}
 function fFornecedor(cores){
   open_(`<h2>Pedido ao fornecedor</h2><p class="mut">Lança no bloco Pedido Solicitado do ${esc(D.inv.aba)}</p>
-  <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${D.padrao.custoKg||''}"></div></div>
+  <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${String(D.padrao.custoKg||'').replace('.',',')}"></div></div>
   <label>Previsão de chegada</label><input id="fch" type="date">
   <div class="card" style="margin-top:10px"><div class="row sp"><div><div class="k">Projeção do pedido</div><div class="mut" style="font-size:12px">Estoque + entregas recentes + prazo do fornecedor</div></div><button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="projetar()">📈 Calcular</button></div>
   <div class="row" style="gap:8px;margin-top:8px;font-size:13px"><span class="mut">Próximo pedido em</span><select id="fciclo" style="width:auto" onchange="SG.ciclo=+this.value;projetar()">${[3,5,7,10,14].map(d=>`<option value="${d}" ${d===SG.ciclo?'selected':''}>${d} dias</option>`).join('')}</select></div><div id="fproj"></div></div>
@@ -994,16 +1006,16 @@ function faltaF(p){const o={};let t=0;
   if(!p.dataEntrega){for(const k in p.pedido){if(p.pedido[k]){o[k]=p.pedido[k];t+=p.pedido[k]}}}
   else if(p.statusEnt==='parcial'){for(const k in p.pedido){const d=(p.pedido[k]||0)-((p.entregue||{})[k]||0);if(d>0){o[k]=d;t+=d}}}
   return t?{cores:o,qtde:t}:null}
-function sChegada(i){const p=D.inv.pedidos[i],P={linha:p.linha,data:val('fdt'),dataNF:val('fnf'),cores:lerCores('fc'),kg:num(val('fkg')),preco:p.preco||0,credito:true,valorNF:NFV&&NFV.valor||0};
+function sChegada(i){const p=porF(i);if(!p)return mudou();const P={linha:p.linha,data:val('fdt'),dataNF:val('fnf'),cores:lerCores('fc'),kg:num(val('fkg')),preco:p.preco||0,credito:true,valorNF:NFV&&NFV.valor||0};
   if(FRESTO){const c=Object.assign({},p.entregue);for(const k in P.cores)c[k]=(c[k]||0)+P.cores[k];P.kgParte=P.kg;P.kg=Math.round(((p.kgEntregue||0)+P.kg)*100)/100;P.cores=c;P.append=true}
   acao('receberFornecedor',P)}
 function fReceber(i,resto){
-  const p=D.inv.pedidos[i];NFV=null;FRESTO=!!resto;const ff=faltaF(p);
+  const p=porF(i);if(!p)return mudou();NFV=null;FRESTO=!!resto;const ff=faltaF(p);
   open_(`<h2>${resto?'Restante':'Chegada'} · ${esc(p.protocolo)}</h2><p class="mut">Pedido de ${dbr(p.data)} · ${n0(p.qtdPedido)} rolos${p.dataEntrega?' · já chegaram '+n0(p.qtdEntregue):''}</p>${ff||!p.dataEntrega?`<div class="row" style="gap:8px;margin:6px 0;align-items:center"><span class="mut" style="font-size:13px">Previsão de chegada</span><input type="date" style="width:auto;margin:0" value="${pzF(p)}" onchange="acao('prazoEntrega',{chave:'F|${p.data}',data:this.value},false)"></div>`:''}${!resto&&p.dataEntrega&&ff?`<div class="card alert"><b>Falta chegar: ${faltaTxt(ff)}</b><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fReceber(${i},true)">Receber o restante</button><button class="btn sec" style="margin:0" onclick="(async()=>{if(await pergunta('Encerrar? O que falta não vem mais.'))acao('encerrarFornecedor',{linha:${p.linha}})})()">Encerrar</button></div></div>`:''}
   <div class="card" style="margin-top:10px"><div class="row sp"><div><div class="k">Nota fiscal do fornecedor</div><div class="mut" style="font-size:12px" id="nfres">Foto ou PDF da nota: preenche os quilos e a data de faturamento</div></div><label class="btn" style="width:auto;margin:0;padding:10px 12px;cursor:pointer">📄 Ler nota<input type="file" accept="image/*,application/pdf" style="display:none" onchange="lerNF(this.files[0]);this.value=''"></label></div></div>
   <label>Data que chegou</label><input id="fdt" type="date" value="${resto?hoje():(p.dataEntrega||hoje())}">
   <label>${resto?'Rolos que chegaram agora':'Rolos recebidos por cor'}</label>${coresInput('fc',resto?ff.cores:(p.qtdEntregue?p.entregue:p.pedido))}
-  <label>${resto?'Quilos desta chegada (nota)':'Quilos recebidos (nota)'}</label><input id="fkg" inputmode="decimal" value="${resto?'':(p.kgEntregue||'')}">
+  <label>${resto?'Quilos desta chegada (nota)':'Quilos recebidos (nota)'}</label><input id="fkg" inputmode="decimal" value="${resto?'':String(p.kgEntregue||'').replace('.',',')}">
   <label>Data da nota (faturamento)</label><input id="fnf" type="date" value="${resto?hoje():(p.dataEntrega||hoje())}">
   <p class="mut" id="fcrinfo" style="font-size:13px"></p>
   <button class="btn" onclick="sChegada(${i})">Salvar chegada</button>
@@ -1101,7 +1113,7 @@ function pedFornHTML(){let h='';
   h+=`<div class="k" style="margin:16px 4px 6px">Pedidos ao fornecedor</div>`;
   const cam={};let ct=0;D.inv.pedidos.forEach(p=>{const f=faltaF(p);if(f)for(const k in f.cores){cam[k]=(cam[k]||0)+f.cores[k];ct+=f.cores[k]}});
   if(ct)h+=`<div class="card alert"><b>A caminho do fornecedor: ${n0(ct)} rolos</b><div class="mut" style="font-size:13px">${Object.entries(cam).map(([k,n])=>n+' '+k).join(' · ')}</div></div>`;
-  D.inv.pedidos.slice().reverse().forEach(p=>{const i=D.inv.pedidos.indexOf(p);h+=`<button class="item" onclick="fReceber(${i})"><div class="row sp"><b>${esc(p.protocolo)} · ${dbr(p.data)}</b><span class="pill ${p.dataEntrega&&!faltaF(p)?'ok':'pe'}">${p.dataEntrega?(faltaF(p)?(pzF(p)?'Resto chega '+dbr(pzF(p)):'Falta chegar'):'Chegou '+dbr(p.dataEntrega)):(pzF(p)?'Chega '+dbr(pzF(p)):'Aguardando')}</span></div><div class="mut" style="font-size:13px">${n0(p.qtdPedido)} rolos pedidos · ${n0(p.qtdEntregue)} recebidos${p.kgEntregue?' · '+kg(p.kgEntregue):''}</div>${p.dataEntrega&&faltaF(p)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta chegar: ${faltaTxt(faltaF(p))}</div>`:''}</button>`});
+  D.inv.pedidos.slice().reverse().forEach(p=>{const i=hidF(p);h+=`<button class="item" onclick="fReceber(${i})"><div class="row sp"><b>${esc(p.protocolo)} · ${dbr(p.data)}</b><span class="pill ${p.dataEntrega&&!faltaF(p)?'ok':'pe'}">${p.dataEntrega?(faltaF(p)?(pzF(p)?'Resto chega '+dbr(pzF(p)):'Falta chegar'):'Chegou '+dbr(p.dataEntrega)):(pzF(p)?'Chega '+dbr(pzF(p)):'Aguardando')}</span></div><div class="mut" style="font-size:13px">${n0(p.qtdPedido)} rolos pedidos · ${n0(p.qtdEntregue)} recebidos${p.kgEntregue?' · '+kg(p.kgEntregue):''}</div>${p.dataEntrega&&faltaF(p)?`<div style="font-size:12.5px;color:var(--warn);margin-top:2px">Falta chegar: ${faltaTxt(faltaF(p))}</div>`:''}</button>`});
   if(!D.inv.pedidos.length)h+='<p class="mut">Nenhum pedido.</p>';
   return h}
 function vCredito(){
@@ -1148,7 +1160,7 @@ function vRelat(){
   const bc={};l.forEach(x=>{for(const k in x.entregue||{})bc[k]=(bc[k]||0)+x.entregue[k]});
   const rc=D.cores.filter(k=>bc[k]).sort((a,b)=>bc[b]-bc[a]).map(k=>[k,bc[k]]);
   h+=`<div class="card"><div class="k" style="margin-bottom:6px">Rolos entregues por cor</div>${lgRank(rc,rc.reduce((a,x)=>a+x[1],0),0,null,k=>lgPeca('rolo',COR_HEX[k]||'#888',30),v=>n0(v)+' rolos')}</div>`;
-  return h+`<button class="btn sec" onclick="(async()=>{if(await pergunta('Recalcular o histórico dos meses fechados? Use só se você mudou meses antigos direto na planilha.'))acao('recalcular',{},false)})()">Recalcular histórico</button><button class="btn sec" onclick="(async()=>{if(FILA.length&&!await pergunta('Tem lançamentos ainda não enviados. Sair mesmo assim?'))return;store('tec_pin');location.reload()})()">Sair</button>`;
+  return h+`<button class="btn sec" onclick="(async()=>{if(await pergunta('Recalcular o histórico dos meses fechados? Use só se você mudou meses antigos direto na planilha.'))acao('recalcular',{},false)})()">Recalcular histórico</button><button class="btn sec" onclick="(async()=>{if(FILA.length&&!await pergunta('Tem lançamentos ainda não enviados. Sair mesmo assim?'))return;sairApp()})()">Sair</button>`;
 }
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -1515,7 +1527,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){const dono=D.user.dono;return lgMaisView([[['📊','Relatórios',"ir('relat')"],['👥','Clientes',"ir('clientes')"]],[['🔔','Avisos',"ir('avisos')"],['🤖','Vértice',"ir('assist')"],dono&&['🕘','Registro (quem fez o quê)','lgAbreRegistro()']],[['⚙️','Configurações',"ir('config')"]]])}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v33'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v34'})}
 </script>
 </body>
 </html>
