@@ -1577,7 +1577,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v34'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v35'})}
 </script>
 </body>
 </html>
