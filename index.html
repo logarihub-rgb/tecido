@@ -663,14 +663,22 @@ function fPedido(i){
   <div class="grid2"><div><label>Data</label><input id="fdt" type="date" value="${x?x.data:hoje()}"></div><div><label>Preço/kg</label><input id="fpk" inputmode="decimal" value="${String(x?x.precoKg:D.padrao.precoKg).replace('.',',')}"></div></div>
   <label>Entregar em <span class="mut" style="font-weight:400">(vazio = esta semana)</span></label><input id="fpe" type="date" value="${x?pzV(x):''}">
   <label>Rolos por cor</label>${coresInput('fc',x&&x.pedido)}
-  <p class="mut" id="fres"></p>
+  <p class="mut" id="fres"></p><p class="mut" id="lgped" style="font-size:12.5px;display:none">LOGARI: ao salvar já sai do estoque, a preço de custo.</p>
   <label>Valor já recebido (R$)</label><input id="frec" inputmode="decimal" value="${String(x&&x.recebido||'').replace('.',',')}" placeholder="0,00">
   <button class="btn" onclick="sPedido(${x?`${jsq(x.aba)},${x.linha}`:''})">Salvar</button>`);
   const up=()=>{const t=Object.values(lerCores('fc')).reduce((a,b)=>a+b,0),k=t*D.padrao.kgRolo;$('#fres').textContent=`${t} rolos ≈ ${kg(k)} ≈ ${brl(k*num(val('fpk')))}`};
   $('#fc').addEventListener('input',up);$('#fpk').addEventListener('input',up);up();
+  if(!x){const fc=$('#fcli'),lg=()=>{const s=ehLogari(fc.value);$('#lgped').style.display=s?'':'none';if(s){const cn=custoNF();if(cn.v){$('#fpk').value=String(cn.v).replace('.',',');up()}}};fc.addEventListener('input',lg);fc.addEventListener('change',lg)}
 }
+// tecido da LOGARI não é encomenda: sai do estoque na hora, como retirada a preço de custo
+const ehLogari=s=>/^\s*logari\s*$/i.test(s||'');
+async function retiraLogari(data,cores){
+  for(const k in cores){const e=D.inv.estoque.cores[k]||0;if(cores[k]>e&&!await pergunta(`Estoque de ${k} é ${e}. Lançar mesmo assim?`))return}
+  if((D.inv.retiradas||[]).some(r=>ehLogari(r.cliente)&&r.data===data&&D.cores.every(k=>((r.entregue||{})[k]||0)===(cores[k]||0)))&&!await pergunta('Já existe uma retirada igual da LOGARI nesse dia. Lançar outra mesmo assim?'))return;
+  acao('novaRetirada',{cliente:'LOGARI',data,cores,kg:0,precoKg:custoNF().v||D.padrao.precoKg,frete:0})}
 const num=s=>{s=String(s==null?'':s).replace(/R\$/gi,'').replace(/\s+/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return +s||0};
 async function sPedido(aba,linha){const c=val('fcli').trim();if(!c)return toast('Informe o cliente');const cores=lerCores('fc');if(!Object.keys(cores).length)return toast('Informe os rolos');
+  if(!linha&&ehLogari(c))return retiraLogari(val('fdt'),cores);
   const P={aba,linha,cliente:c,data:val('fdt'),precoKg:num(val('fpk')),cores,recebido:val('frec')?num(val('frec')):''};
   if(!linha){const ig=D.vendas.find(x=>x.cliente===c&&x.data===P.data&&D.cores.every(k=>(x.pedido[k]||0)===(cores[k]||0)));if(ig){if(!await pergunta('Já existe um pedido igual de '+c+' nesse dia. Lançar outro mesmo assim?'))return;P.forcar=true}}
   const pe=val('fpe'),o0=linha?D.vendas.find(v=>v.aba===aba&&v.linha===linha):null;
@@ -1577,7 +1585,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v35'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v36'})}
 </script>
 </body>
 </html>
