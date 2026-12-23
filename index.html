@@ -547,12 +547,15 @@ function sanBox(c,ocupado){const on=!!(SANM&&SANM[c]),sei=!!SANM;
    <img src="../corte/icon-192.png" alt="" width="32" height="32" style="border-radius:8px;flex:none"><span style="flex:1;min-width:0"><b style="display:block">Corte Sandel</b><span class="mut" style="font-size:13px">${ocupado||(!sei?'Toque para mandar':on?'Está na fila do corte':'Desligado')}</span></span>
    <span aria-hidden="true" style="flex:none;width:52px;height:32px;border-radius:16px;padding:2px;box-sizing:border-box;background:${on?'#34c759':'#4a4a4d'};transition:background .2s;opacity:${ocupado?.6:1}"><span style="display:block;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);transform:translateX(${on?20:0}px);transition:transform .2s"></span></span></button>`}
 function sanPinta(c,ocupado){const b=$('#sanb');if(b){const t=document.createElement('div');t.innerHTML=sanBox(c,ocupado);b.replaceWith(t.firstChild)}}
+/* vai ser cortado na Sandel? (vale na hora do toque, mesmo enquanto ainda está gravando) */
+const SANP={};
+function vaiCortar(x){if(!x||/^\s*logari\s*$/i.test(x.cliente||''))return false;const c=codCompra(x);return c in SANP?SANP[c]:!!(SANM&&SANM[c])}
 function sanChave(c){return SANM&&SANM[c]?sanTira(c):sanManda(c)}
 /* enquanto grava a chave fica travada (tocar de novo não desfaz); desligar pede confirmação */
-async function sanGrava(c,val){sanPinta(c,val?'Mandando para o corte…':'Tirando do corte…');
+async function sanGrava(c,val){SANP[c]=!!val;sanPinta(c,val?'Mandando para o corte…':'Tirando do corte…');
   try{const m=Object.assign({},await sanMarcas());if(val)m[c]=val;else delete m[c];await sanCall('cfg',{k:'tecSandel',v:JSON.stringify(m)});const v=await sanMarcas();
     toast(!!v[c]!==!!val?'A Sandel não gravou. Tente de novo.':(val?'Pronto: já está na fila do corte Sandel':'Tirado do corte Sandel'))}catch(e){toast('Não foi para a Sandel: '+e.message)}
-  sanPinta(c)}
+  delete SANP[c];sanPinta(c)}
 function sanManda(c){const x=sanAcha(c);if(!x)return toast('Espere o pedido ser enviado para a planilha e tente de novo.');const d=sanDet(x);if(!Object.keys(d.c).length)return toast('Esse pedido está sem rolos.');return sanGrava(c,d)}
 async function sanTira(c){if(await pergunta('Retirar este pedido do corte Sandel?','Retirar'))return sanGrava(c,null)}
 /* mantém a Sandel em dia: quando o pedido marcado muda (entrega, pagamento), atualiza a marca sozinho */
@@ -714,6 +717,7 @@ function fEntrega(i,resto){
   <label>Data da entrega</label><input id="fdt" type="date" value="${resto?hoje():(x.dataEntrega||hoje())}">
   <label>${resto?'Rolos desta entrega':'Rolos entregues por cor'}</label>${coresInput('fc',resto?fe.cores:(x.qtdEntregue?x.entregue:x.pedido))}
   <div class="grid2"><div><label>${resto?'Quilos desta entrega':'Quilos (peso líquido)'}</label><input id="fkg" inputmode="decimal" value="${!resto&&x.kgEntregue?String(x.kgEntregue).replace('.',','):''}" placeholder="ex: 191,41"></div><div><label>Frete ${resto?'desta entrega':'do cliente'} (R$)</label><input id="ffr" inputmode="decimal" value="${!resto&&x.frete?String(x.frete).replace('.',','):''}" placeholder="0,00"></div></div>
+  <div style="margin-top:12px">${sanBtn(x)}</div>
   <button class="btn" onclick="sEntrega(${i})">Salvar entrega</button>
   <button class="btn wa" onclick="whatsForm(${i},this)">WhatsApp + fotos</button>`);
 }
@@ -847,7 +851,9 @@ function msgCliente(x,o){
   t+=`\n*Total: ${brl(tot)}*`;
   const dif=rec-tot;
   if(rec>0)t+=`\n\nJá pago: ${brl(rec)}\n${dif>=0.01?'*A devolver: '+brl(dif)+'*':dif<=-0.01?'*Falta pagar: '+brl(-dif)+'*':'Tudo pago, obrigado!'}`;
-  if(dif<=-0.01||!rec)t+=PIX;
+  const deve=dif<=-0.01||!rec;
+  if(vaiCortar(x))t+=deve?'\n\n*Corte na Sandel*\nSeu tecido já está separado para o corte. Estamos aguardando o pagamento para iniciar.':'\n\n*Corte na Sandel*\nPagamento confirmado. Seu tecido já está liberado para o corte.';
+  if(deve)t+=PIX;
   return t;
 }
 function b64File(b64,n){const bin=atob(b64),a=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);return new File([a],'etiqueta-'+n+'.jpg',{type:'image/jpeg'})}
@@ -1604,7 +1610,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v38'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v39'})}
 </script>
 </body>
 </html>
