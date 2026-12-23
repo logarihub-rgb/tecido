@@ -336,7 +336,7 @@ async function carregar(force){if(CARR)return;CARR=true;sync(true);if(!D)loading
 // FEITOS = já gravados no servidor, mas que ainda não vieram nos dados (o servidor responde na hora e os dados vêm logo depois)
 let FEITOS=[];function guardaFeito(it,r){if(it&&r&&r.ok&&!r.data)FEITOS.push(Object.assign({t:Date.now()},it))}
 function monta(){const ex=extLocal();D=JSON.parse(JSON.stringify(RAW));D.vendas=D.vendas.concat(ex?JSON.parse(JSON.stringify(ex.vendas)):[]);FEITOS.concat(FILA).forEach(it=>{try{aplica(it.a,it.p)}catch(e){}})}
-function setD(d,doCache){
+function setD(d,doCache){setTimeout(sanSync,2500);
   if(d.extrato){EXT=d.extrato;store(EK(),JSON.stringify(EXT))}delete d.extrato;
   RAW=d;if(!doCache)store(CK(),JSON.stringify(RAW));monta();
   $('#sub').textContent=d.user.nome+' · '+String(d.atualizado).slice(-5);if(!F.mes){F.mes=D.vendas.length?ultimoMes():'';R.mes=F.mes}
@@ -392,7 +392,7 @@ function lixRest(id){const z=lixLe().find(z=>z.id===id);if(!z)return;store(LIXK,
   else{pzNovo(z.cliente,z.data,z.cores,z.prazo);acao('salvarPedido',{cliente:z.cliente,data:z.data,precoKg:z.precoKg,cores:z.cores,recebido:z.recebido,forcar:true})}}
 async function excluir(i){const x=porH(i);if(!x)return mudou();const q=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
   if(!await pergunta(`Excluir ${x.tipo==='pronta'?'a retirada':'o pedido'} de ${x.cliente} de ${dbr(x.data)} (${n0(q)} rolos)? Isso não tem volta.`))return;
-  lixGuarda(x);
+  lixGuarda(x);{const c=codCompra(x);if(SANM&&SANM[c])sanGrava(c,null)}
   if(x.tipo==='pronta')acao('excluirRetirada',{linha:x.linha,cliente:x.cliente,data:x.data});else acao('excluirPedido',{aba:x.aba,linha:x.linha,cliente:x.cliente,data:x.data})}
 function aplica(a,p){
   if(/^nf(Recebido|Repasse|Registrar|SaldoInicial)$/.test(a)){const C=D.nfCaixa=D.nfCaixa||{saldo:0,aReceber:0,itens:[]};
@@ -536,12 +536,30 @@ async function sanCall(action,p){let pin=null;try{pin=localStorage.getItem('san_
   try{localStorage.setItem('san_pin',pin)}catch(e){}return j}
 function sanParse(v){let o=v;if(typeof v!=='object'||!v)try{o=JSON.parse(v||'{}')}catch(e){o={}}if(!o||typeof o!=='object'||Array.isArray(o))return {};const r={};Object.keys(o).forEach(k=>r[/^PRT\|[\d-]+$/.test(k)?k+' Dezembro':k]=o[k]);return r}/* marca antiga, sem o mês: era de dezembro */
 async function sanMarcas(){const j=await sanCall('dados',{});SANM=sanParse(((j.data||{}).config||{}).tecSandel);try{localStorage.setItem('tec_sanm',JSON.stringify(SANM))}catch(e){}return SANM}
-function sanBtn(x){if(/^\s*logari\s*$/i.test(x.cliente||''))return '<div class="card" style="font-size:13.5px"><b>Tecido da LOGARI</b><div class="mut" style="margin-top:3px">Vai para o corte pelo app Produção: Tecido › Novo enfesto. Ele cria a ordem Log-P e manda para a fila da Sandel.</div></div>';const c=codCompra(x),on=SANM&&SANM[c];
-  return `<button class="btn ${on?'':'sec'}" id="sanb" onclick="sanTroca(${jsq(c)})"><img src="../corte/icon-192.png" alt="" width="28" height="28" style="border-radius:8px;vertical-align:middle;margin:-4px 8px 0 0">Corte Sandel</button>`}
-async function sanTroca(c){const b=$('#sanb');if(b){b.disabled=true;b.textContent='Conferindo na Sandel…'}
-  try{const sabia=!!SANM,m=Object.assign({},await sanMarcas());if(!sabia){if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}return}if(m[c])delete m[c];else m[c]=1;await sanCall('cfg',{k:'tecSandel',v:JSON.stringify(m)});const v=await sanMarcas();
-    toast(!!v[c]!==!!m[c]?'A Sandel não gravou. Tente de novo.':(v[c]?'Vai para o Corte Sandel':'Tirada do Corte Sandel'))}catch(e){toast(e.message)}
-  if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}}
+/* a marca leva o pedido inteiro (cliente, cores, pagamento): a Sandel mostra na hora, sem precisar entrar no app Tecido */
+const sanAcha=c=>[...(D.vendas||[]),...((D.inv&&D.inv.retiradas)||[])].find(x=>!x.pend&&codCompra(x)===c);
+function sanDet(x){const q={},soma=o=>Object.entries(o||{}).forEach(([k,n])=>{if(+n>0)q[k]=+n});if((x.rolos||[]).length)x.rolos.forEach(r=>q[r.cor]=(q[r.cor]||0)+1);else soma(x.entregue);if(!Object.keys(q).length)soma(x.pedido);
+  const t=totalV(x);return{cl:x.cliente,d:x.data,c:q,p:x.pago||(t>0&&(x.recebido||0)>=t-0.01)?1:0}}
+function sanBtn(x){if(/^\s*logari\s*$/i.test(x.cliente||''))return '<div class="card" style="font-size:13.5px"><b>Tecido da LOGARI</b><div class="mut" style="margin-top:3px">Vai para o corte pelo app Produção: Tecido › Novo enfesto. Ele cria a ordem Log-P e manda para a fila da Sandel.</div></div>';return sanBox(codCompra(x))}
+/* chave liga/desliga: verde = está no corte Sandel */
+function sanBox(c,ocupado){const on=!!(SANM&&SANM[c]),sei=!!SANM;
+  return `<button id="sanb" role="switch" aria-checked="${on}" aria-label="Corte Sandel" class="card" ${ocupado?'disabled':''} style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;text-align:left;color:inherit;font:inherit;cursor:pointer" onclick="sanChave(${jsq(c)})">
+   <img src="../corte/icon-192.png" alt="" width="32" height="32" style="border-radius:8px;flex:none"><span style="flex:1;min-width:0"><b style="display:block">Corte Sandel</b><span class="mut" style="font-size:13px">${ocupado||(!sei?'Toque para mandar':on?'Está na fila do corte':'Desligado')}</span></span>
+   <span aria-hidden="true" style="flex:none;width:52px;height:32px;border-radius:16px;padding:2px;box-sizing:border-box;background:${on?'#34c759':'#4a4a4d'};transition:background .2s;opacity:${ocupado?.6:1}"><span style="display:block;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);transform:translateX(${on?20:0}px);transition:transform .2s"></span></span></button>`}
+function sanPinta(c,ocupado){const b=$('#sanb');if(b){const t=document.createElement('div');t.innerHTML=sanBox(c,ocupado);b.replaceWith(t.firstChild)}}
+function sanChave(c){return SANM&&SANM[c]?sanTira(c):sanManda(c)}
+/* enquanto grava a chave fica travada (tocar de novo não desfaz); desligar pede confirmação */
+async function sanGrava(c,val){sanPinta(c,val?'Mandando para o corte…':'Tirando do corte…');
+  try{const m=Object.assign({},await sanMarcas());if(val)m[c]=val;else delete m[c];await sanCall('cfg',{k:'tecSandel',v:JSON.stringify(m)});const v=await sanMarcas();
+    toast(!!v[c]!==!!val?'A Sandel não gravou. Tente de novo.':(val?'Pronto: já está na fila do corte Sandel':'Tirado do corte Sandel'))}catch(e){toast('Não foi para a Sandel: '+e.message)}
+  sanPinta(c)}
+function sanManda(c){const x=sanAcha(c);if(!x)return toast('Espere o pedido ser enviado para a planilha e tente de novo.');const d=sanDet(x);if(!Object.keys(d.c).length)return toast('Esse pedido está sem rolos.');return sanGrava(c,d)}
+async function sanTira(c){if(await pergunta('Retirar este pedido do corte Sandel?','Retirar'))return sanGrava(c,null)}
+/* mantém a Sandel em dia: quando o pedido marcado muda (entrega, pagamento), atualiza a marca sozinho */
+let SANS=0;
+async function sanSync(){try{if(Date.now()-SANS<60000||!D||!SANM||!(localStorage.getItem('san_pin')||localStorage.getItem('cor_pin')))return;
+  const dif=m=>{let n=0;Object.keys(m).forEach(c=>{const x=sanAcha(c);if(!x)return;const d=sanDet(x);if(Object.keys(d.c).length&&JSON.stringify(d)!==JSON.stringify(m[c])){m[c]=d;n++}});return n};
+  if(!dif(Object.assign({},SANM)))return;SANS=Date.now();const m=Object.assign({},await sanMarcas());if(!dif(m))return;await sanCall('cfg',{k:'tecSandel',v:JSON.stringify(m)});SANM=m;localStorage.setItem('tec_sanm',JSON.stringify(m))}catch(e){}}
 /* o protocolo recomeça todo mês (PRT|01-28 existe em novembro e em dezembro), por isso o código leva o mês da aba */
 function codCompra(x){const p=String(x.protocolo||'');const m=String(x.aba||'').replace(/^\s*controle de vendas\s*/i,'').trim();return p&&!/enviando/.test(p)?p+(m?' '+m[0].toUpperCase()+m.slice(1).toLowerCase():''):(x.tipo==='pronta'?'PE':'EN')+'-'+String(x.aba||'').replace(/\s+/g,'').slice(0,8)+'-'+x.linha}
 function itemV(x){
@@ -1586,7 +1604,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v37'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v38'})}
 </script>
 </body>
 </html>
