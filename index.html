@@ -196,7 +196,7 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
   </div>
   <div id="lgPINb" style="display:none">
   <p class="mut" style="margin:0 0 10px">Digite seu PIN</p>
-  <input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+  <input id="pin" type="text" style="-webkit-text-security:disc" inputmode="numeric" maxlength="8" autocomplete="off">
   <button class="btn" onclick="entrar()">Entrar</button>
   <button class="btn sec" style="font-size:13px" onclick="lgNS()">Entrar com nome e senha</button>
   </div>
@@ -528,13 +528,13 @@ function vInicio(){
 /* código da compra: o protocolo do pedido ou, na pronta entrega, PE-aba-linha (o mesmo que a Sandel usa no corte) */
 /* ---- SANDEL: marcar quais compras vão ser cortadas na Sandel ---- */
 const SAN_API='https://script.google.com/macros/s/AKfycbyxHiOKRZYJDbcumVw15mSdiRDdMSg2b752QJViz10_kH1_UuosrjnTegTtE0xug4Rl/exec';
-let SANM=null;try{SANM=JSON.parse(localStorage.getItem('tec_sanm')||'null')}catch(e){}
+let SANM=null;try{SANM=JSON.parse(localStorage.getItem('tec_sanm')||'null');if(SANM)SANM=sanParse(SANM)}catch(e){}
 async function sanCall(action,p){let pin=null;try{pin=localStorage.getItem('san_pin')||localStorage.getItem('cor_pin')}catch(e){}
   if(!pin){pin=prompt('Senha (PIN) do app Sandel:');if(!pin)throw new Error('Sem a senha da Sandel.')}
   const r=await fetch(SAN_API,{method:'POST',body:JSON.stringify({pin,action,p:Object.assign({},p||{},{_id:Date.now().toString(36)+Math.random().toString(36).slice(2,8)})}),redirect:'follow'});const j=await r.json();
   if(!j||!j.ok){if(/PIN/i.test((j&&j.erro)||''))try{localStorage.removeItem('san_pin')}catch(e){}throw new Error((j&&j.erro)||'Erro na Sandel')}
   try{localStorage.setItem('san_pin',pin)}catch(e){}return j}
-function sanParse(v){if(v&&typeof v==='object'&&!Array.isArray(v))return v;try{const o=JSON.parse(v||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return {}}}
+function sanParse(v){let o=v;if(typeof v!=='object'||!v)try{o=JSON.parse(v||'{}')}catch(e){o={}}if(!o||typeof o!=='object'||Array.isArray(o))return {};const r={};Object.keys(o).forEach(k=>r[/^PRT\|[\d-]+$/.test(k)?k+' Dezembro':k]=o[k]);return r}/* marca antiga, sem o mês: era de dezembro */
 async function sanMarcas(){const j=await sanCall('dados',{});SANM=sanParse(((j.data||{}).config||{}).tecSandel);try{localStorage.setItem('tec_sanm',JSON.stringify(SANM))}catch(e){}return SANM}
 function sanBtn(x){if(/^\s*logari\s*$/i.test(x.cliente||''))return '<div class="card" style="font-size:13.5px"><b>Tecido da LOGARI</b><div class="mut" style="margin-top:3px">Vai para o corte pelo app Produção: Tecido › Novo enfesto. Ele cria a ordem Log-P e manda para a fila da Sandel.</div></div>';const c=codCompra(x),on=SANM&&SANM[c];
   return `<button class="btn ${on?'':'sec'}" id="sanb" onclick="sanTroca(${jsq(c)})"><img src="../corte/icon-192.png" alt="" width="28" height="28" style="border-radius:8px;vertical-align:middle;margin:-4px 8px 0 0">Corte Sandel</button>`}
@@ -542,7 +542,8 @@ async function sanTroca(c){const b=$('#sanb');if(b){b.disabled=true;b.textConten
   try{const sabia=!!SANM,m=Object.assign({},await sanMarcas());if(!sabia){if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}return}if(m[c])delete m[c];else m[c]=1;await sanCall('cfg',{k:'tecSandel',v:JSON.stringify(m)});const v=await sanMarcas();
     toast(!!v[c]!==!!m[c]?'A Sandel não gravou. Tente de novo.':(v[c]?'Vai para o Corte Sandel':'Tirada do Corte Sandel'))}catch(e){toast(e.message)}
   if(b){b.disabled=false;const t=document.createElement('div');t.innerHTML=sanBtn({cliente:'',protocolo:c});b.replaceWith(t.firstChild)}}
-function codCompra(x){const p=String(x.protocolo||'');return p&&!/enviando/.test(p)?p:(x.tipo==='pronta'?'PE':'EN')+'-'+String(x.aba||'').replace(/\s+/g,'').slice(0,8)+'-'+x.linha}
+/* o protocolo recomeça todo mês (PRT|01-28 existe em novembro e em dezembro), por isso o código leva o mês da aba */
+function codCompra(x){const p=String(x.protocolo||'');const m=String(x.aba||'').replace(/^\s*controle de vendas\s*/i,'').trim();return p&&!/enviando/.test(p)?p+(m?' '+m[0].toUpperCase()+m.slice(1).toLowerCase():''):(x.tipo==='pronta'?'PE':'EN')+'-'+String(x.aba||'').replace(/\s+/g,'').slice(0,8)+'-'+x.linha}
 function itemV(x){
   const s=statusV(x),i=hid(x);
   const qt=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
@@ -1213,7 +1214,7 @@ function vRelat(){
 }
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-(function(){const p=getStore('tec_pin');const lgL=p?[]:lgPins();(async()=>{if(p){$('#pin').value=p;entrar();return}for(const q of lgL){$('#pin').value=q;await entrar();if(getStore('tec_pin'))return}$('#pin').value='';const le=$('#lerr');if(le)le.textContent=''})();$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()})})();
+(function(){const p=getStore('tec_pin');const lgL=p?[]:lgPins();(async()=>{if(p){entrar(p);return}/* nunca escrever o código no campo: o Chrome oferecia atualizar a senha */for(const q of lgL){await entrar(q);if(getStore('tec_pin'))return}$('#pin').value='';const le=$('#lerr');if(le)le.textContent=''})();$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()})})();
 
 /* ---------- AVISOS NO CELULAR ---------- */
 const b64bin=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
@@ -1585,7 +1586,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v36'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v37'})}
 </script>
 </body>
 </html>
