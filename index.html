@@ -61,6 +61,8 @@ label{display:block;font-size:11px;color:var(--mut);margin:12px 0 5px;text-trans
 .cor span{display:flex;align-items:center;gap:6px;font-size:14px}
 .dot{width:12px;height:12px;border-radius:50%;border:1px solid rgba(255,255,255,.25);display:inline-block;flex:none}
 .step{display:flex;align-items:center}
+/* celular: o botão + da coluna da direita saía da tela */
+@media(max-width:480px){.cores{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cor{flex-wrap:wrap;gap:4px}.cor .step{flex:1 1 auto;justify-content:space-between}.cor .step button{width:40px;height:40px;flex:none}.cor .step input{flex:1 1 30px;width:30px;min-width:0}}
 .step button{width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:#221f1b;color:var(--ink);font-size:18px}
 .step input{width:40px;border:0;background:transparent;text-align:center;padding:4px;font-weight:700}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:20;display:flex;align-items:flex-end}
@@ -357,7 +359,7 @@ async function esperaSW(){try{if(!navigator.locks||LKR)return;const q=await navi
 let PEG=false,LKR=null;function pegaLock(){if(PEG||!navigator.locks)return;PEG=true;navigator.locks.request('tec-fila',()=>new Promise(r=>{const fim=()=>{PEG=false;LKR=null;r()};if(!ATIVOS.size)return fim();LKR=fim})).catch(()=>{PEG=false})}
 function soltaLock(){if(LKR&&!ATIVOS.size)LKR()}
 let RET=null,RETD=3000;function retenta(){if(RET||!FILA.length)return;RET=setTimeout(()=>{RET=null;if(FILA.length&&document.visibilityState!=='hidden'){RETD=Math.min(RETD*2,30000);processaFila()}},RETD)}
-const TENTA_DE_NOVO=/Sem conexão|lock|timed out|timeout|too many|Exceeded maximum|Tempo limite|tempo esgotado|indispon|Service|servi[cç]o|server error|Address unavailable|try again|JSON|pattern/i;
+const TENTA_DE_NOVO=/Sem conexão|ocupado|lock|timed out|timeout|too many|Exceeded maximum|Tempo limite|tempo esgotado|indispon|Service|servi[cç]o|server error|Address unavailable|try again|JSON|pattern/i;
 document.addEventListener('visibilitychange',()=>{if(!FILA.length)return;if(document.visibilityState==='hidden'){if('serviceWorker' in navigator&&'SyncManager' in window)navigator.serviceWorker.ready.then(reg=>reg.sync.register('fila')).catch(()=>{})}else processaFila()});
 // envia vários lançamentos ao mesmo tempo (até 4); os do mesmo pedido continuam na ordem
 const PAR=4,ATIVOS=new Set();let LOTE=0;
@@ -1610,7 +1612,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v41'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v42'})}
 </script>
 </body>
 </html>

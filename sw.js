@@ -1,4 +1,4 @@
-const C='tecido-v41';
+const C='tecido-v42';
 const ARQ=['./','index.html','manifest.json','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(ARQ.map(x=>new Request(x,{cache:'reload'})))));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x.startsWith('tecido-')).map(x=>caches.delete(x)))));self.clients.claim()});
@@ -26,7 +26,7 @@ async function enviaJa(){
   itens.forEach(it=>{const k=chave(it);(G[k]=G[k]||[]).push(it)});
   const grupos=Object.values(G);let i=0,falhou=false;
   async function corre(g){for(const it of g){try{const res=await fetch(it.api,{method:'POST',body:JSON.stringify({pin:it.pin,action:it.a,p:Object.assign({},it.p,{_id:it.id})})});
-      const r=await res.json();if(!r.ok&&/Sem conexão|lock|timed out|timeout|too many|Exceeded maximum|Tempo limite|tempo esgotado|indispon|Service|servi[cç]o|server error|Address unavailable|try again|JSON|pattern/i.test(r.erro||'')){falhou=true;return}await apaga(db,it.id);await avisa({tipo:'feito',id:it.id,ok:!!r.ok,msg:r.msg,erro:r.erro,data:r.ok?r.data:null})}catch(e){falhou=true;return}}}
+      const r=await res.json();if(!r.ok&&/Sem conexão|ocupado|lock|timed out|timeout|too many|Exceeded maximum|Tempo limite|tempo esgotado|indispon|Service|servi[cç]o|server error|Address unavailable|try again|JSON|pattern/i.test(r.erro||'')){falhou=true;return}await apaga(db,it.id);await avisa({tipo:'feito',id:it.id,ok:!!r.ok,msg:r.msg,erro:r.erro,data:r.ok?r.data:null})}catch(e){falhou=true;return}}}
   await Promise.all(Array.from({length:Math.min(4,grupos.length)},async()=>{while(i<grupos.length)await corre(grupos[i++])}));
   if(falhou)throw new Error('sem rede');
 }
