@@ -530,7 +530,7 @@ function vInicio(){
 const SAN_API='https://script.google.com/macros/s/AKfycbyxHiOKRZYJDbcumVw15mSdiRDdMSg2b752QJViz10_kH1_UuosrjnTegTtE0xug4Rl/exec';
 let SANM=null;try{SANM=JSON.parse(localStorage.getItem('tec_sanm')||'null');if(SANM)SANM=sanParse(SANM)}catch(e){}
 async function sanCall(action,p){let pin=null;try{pin=localStorage.getItem('san_pin')||localStorage.getItem('cor_pin')}catch(e){}
-  if(!pin){pin=prompt('Senha (PIN) do app Sandel:');if(!pin)throw new Error('Sem a senha da Sandel.')}
+  if(!pin)throw new Error('Entre uma vez no app Sandel neste celular e tente de novo.');
   const r=await fetch(SAN_API,{method:'POST',body:JSON.stringify({pin,action,p:Object.assign({},p||{},{_id:Date.now().toString(36)+Math.random().toString(36).slice(2,8)})}),redirect:'follow'});const j=await r.json();
   if(!j||!j.ok){if(/PIN/i.test((j&&j.erro)||''))try{localStorage.removeItem('san_pin')}catch(e){}throw new Error((j&&j.erro)||'Erro na Sandel')}
   try{localStorage.setItem('san_pin',pin)}catch(e){}return j}
@@ -540,7 +540,7 @@ async function sanMarcas(){const j=await sanCall('dados',{});SANM=sanParse(((j.d
 const sanAcha=c=>[...(D.vendas||[]),...((D.inv&&D.inv.retiradas)||[])].find(x=>!x.pend&&codCompra(x)===c);
 function sanDet(x){const q={},soma=o=>Object.entries(o||{}).forEach(([k,n])=>{if(+n>0)q[k]=+n});if((x.rolos||[]).length)x.rolos.forEach(r=>q[r.cor]=(q[r.cor]||0)+1);else soma(x.entregue);if(!Object.keys(q).length)soma(x.pedido);
   const t=totalV(x);return{cl:x.cliente,d:x.data,c:q,p:x.pago||(t>0&&(x.recebido||0)>=t-0.01)?1:0}}
-function sanBtn(x){if(/^\s*logari\s*$/i.test(x.cliente||''))return '<div class="card" style="font-size:13.5px"><b>Tecido da LOGARI</b><div class="mut" style="margin-top:3px">Vai para o corte pelo app Produção: Tecido › Novo enfesto. Ele cria a ordem Log-P e manda para a fila da Sandel.</div></div>';return sanBox(codCompra(x))}
+function sanBtn(x){if(/^\s*logari\s*$/i.test(x.cliente||''))return '<div class="card" style="font-size:13.5px"><b>Tecido da LOGARI</b><div class="mut" style="margin-top:3px">Vai sozinho para a fila do corte da Sandel. O modelo e os encaixes são lançados lá ou no app Produção, em Tecido › Novo enfesto.</div></div>';return sanBox(codCompra(x))}
 /* chave liga/desliga: verde = está no corte Sandel */
 function sanBox(c,ocupado){const on=!!(SANM&&SANM[c]),sei=!!SANM;
   return `<button id="sanb" role="switch" aria-checked="${on}" aria-label="Corte Sandel" class="card" ${ocupado?'disabled':''} style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;text-align:left;color:inherit;font:inherit;cursor:pointer" onclick="sanChave(${jsq(c)})">
@@ -1008,7 +1008,7 @@ function comprometido(todos){const o={};let q=0,n=0;pendentes().filter(x=>todos|
    ritmo = rolos pedidos nos últimos 28 dias (clientes + Logari); alvo = estoque livre para 3 semanas */
 const PREV_SEM=3,PREV_DIAS=28;
 function previsao(){const e=D.inv.estoque,cp=comprometido(true),h=hoje(),ini=(()=>{const d=new Date(h+'T12:00');d.setDate(d.getDate()-PREV_DIAS);return d.toISOString().slice(0,10)})();
-  const ped={};todas().forEach(x=>{const d=String(x.data||'').slice(0,10);if(d<ini||d>h)return;for(const k in (x.pedido||{}))ped[k]=(ped[k]||0)+(+x.pedido[k]||0)});
+  const ped={};todas().forEach(x=>{const d=String(x.data||'').slice(0,10);if(d<ini||d>h)return;const q=(x.tipo==='pronta'?x.entregue:x.pedido)||{};for(const k in q)ped[k]=(ped[k]||0)+(+q[k]||0)});
   const kgRolo=e.qtde>0?e.kg/e.qtde:0;const L=[];
   new Set([...Object.keys(e.cores||{}),...Object.keys(ped)]).forEach(k=>{const sem=(ped[k]||0)/(PREV_DIAS/7),livre=(e.cores[k]||0)-(cp.cores[k]||0);if(sem<=0)return;
     const cob=livre/sem,sug=Math.max(0,Math.ceil(sem*PREV_SEM-livre));L.push({cor:k,sem,livre,cob,sug})});
@@ -1238,7 +1238,7 @@ function vRelat(){
 }
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-(function(){const p=getStore('tec_pin');const lgL=p?[]:lgPins();(async()=>{if(p){entrar(p);return}/* nunca escrever o código no campo: o Chrome oferecia atualizar a senha */for(const q of lgL){await entrar(q);if(getStore('tec_pin'))return}$('#pin').value='';const le=$('#lerr');if(le)le.textContent=''})();$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()})})();
+(function(){const p=getStore('tec_pin');const lgL=p?[]:lgPins().filter(x=>!/^t:/.test(x));/* token de outro app não vale aqui e contava como senha errada */(async()=>{if(p){entrar(p);return}/* nunca escrever o código no campo: o Chrome oferecia atualizar a senha */for(const q of lgL){await entrar(q);if(getStore('tec_pin'))return}$('#pin').value='';const le=$('#lerr');if(le)le.textContent=''})();$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()})})();
 
 /* ---------- AVISOS NO CELULAR ---------- */
 const b64bin=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
@@ -1610,7 +1610,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v40'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v41'})}
 </script>
 </body>
 </html>
