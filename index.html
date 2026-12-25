@@ -182,6 +182,9 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
 .ge-h{display:flex;justify-content:space-between;align-items:baseline;margin:16px 4px 6px;font-size:13.5px;font-weight:700}.ge-h small{font-weight:400;color:var(--mut);font-size:12px}.ge-i{border-left:3px solid;margin-bottom:6px}.ge-i .item{margin:0}.ge-f{background:rgb(255 255 255/.04);border-radius:10px;padding:9px 12px;margin:2px 0 6px;font-size:13px}.ge-f summary{cursor:pointer;color:var(--mut);list-style:none}.ge-f summary::before{content:'▸ ';}.ge-f[open] summary::before{content:'▾ '}.ge-c{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}.ge-c i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.ge-ch{font-size:11.5px;color:var(--ok);margin-top:5px}
 .ge-i{display:flex;align-items:stretch}.ge-i .item{flex:1;min-width:0}.ge-ck{flex:0 0 40px;background:transparent;border:0;color:#15130f;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;position:relative}.ge-ck::before{content:'';position:absolute;width:20px;height:20px;border-radius:6px;border:1.5px solid rgb(255 255 255/.3);z-index:-1}.ge-i.on .ge-ck::before{background:var(--gold,#c9a24d);border-color:var(--gold,#c9a24d)}.ge-ck{z-index:0}.ge-i.on .ge-ck{color:#15130f}.ge-i.on .item{outline:1px solid var(--gold,#c9a24d)}.selbar{position:sticky;bottom:84px;z-index:5;margin-top:12px;background:#211d16;border:1px solid rgb(201 162 77/.45);border-radius:12px;padding:10px 12px}.selx{background:transparent;border:1px solid rgb(201 162 77/.5);color:var(--gold,#c9a24d);border-radius:7px;padding:2px 8px;font-size:11px;margin-left:6px}
 .ge-d{margin:16px 0 6px;padding:10px 12px;background:#211d16;border:1px solid;border-radius:10px;font-size:14px}.ge-d small{color:var(--mut);font-size:12px}.ge-b{flex:1;min-width:0}.ge-mv{display:flex;gap:6px;padding:6px 8px 8px;align-items:center}.ge-mv button{flex:0 0 auto;background:transparent;border:1px solid rgb(255 255 255/.2);color:inherit;border-radius:8px;padding:5px 9px;font-size:12px}.ge-mv input{flex:1;margin:0;padding:5px 6px;font-size:12px;min-width:0;height:auto}
+/* X de fechar com toque de 44 px e nada por baixo dele */
+.lg-x{top:8px;right:6px;width:44px;height:44px;border-radius:0;line-height:44px;background:radial-gradient(circle,#3a342a 16px,transparent 16.6px)}
+.lg-x+.sx{display:none}.lg-x+:not(.sx),.lg-x+.sx+*{margin-right:46px!important}
 </style>
 </head>
 <body>
@@ -1612,7 +1615,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v42'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v43'})}
 </script>
 </body>
 </html>
