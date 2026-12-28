@@ -374,7 +374,7 @@ const TENTA_DE_NOVO=/Sem conexão|ocupado|lock|timed out|timeout|too many|Exceed
 document.addEventListener('visibilitychange',()=>{if(!FILA.length)return;if(document.visibilityState==='hidden'){if('serviceWorker' in navigator&&'SyncManager' in window)navigator.serviceWorker.ready.then(reg=>reg.sync.register('fila')).catch(()=>{})}else processaFila()});
 // envia vários lançamentos ao mesmo tempo (até 4); os do mesmo pedido continuam na ordem
 const PAR=4,ATIVOS=new Set();let LOTE=0;
-function chaveF(it){const p=it.p||{},a=it.a;if(/^(salvarPedido|novaRetirada)$/.test(a)&&!p.linha)return 'novo';if(/^(pedidoFornecedor|lancarCredito|nfRegistrar|salvarCliente|excluirEmpresa)$/.test(a))return 'novo';
+function chaveF(it){const p=it.p||{},a=it.a;if(p._g)return p._g;if(/^(salvarPedido|novaRetirada)$/.test(a)&&!p.linha)return 'novo';if(/^(pedidoFornecedor|lancarCredito|nfRegistrar|salvarCliente|excluirEmpresa)$/.test(a))return 'novo';
   if(p.aba&&p.linha)return p.aba+'|'+p.linha;if(p.linha)return a+'|'+p.linha;if(p.chave)return p.chave;if(p.cliente)return p.cliente+'|'+(p.data||'');return a}
 function bombeia(){if(!navigator.onLine){sync(FILA.length>0);return}
   FILA.forEach((it,i)=>{if(ATIVOS.size>=PAR||ATIVOS.has(it.id))return;const k=chaveF(it);if(FILA.slice(0,i).some(o=>chaveF(o)===k))return;
@@ -382,13 +382,17 @@ function bombeia(){if(!navigator.onLine){sync(FILA.length>0);return}
       if(e&&TENTA_DE_NOVO.test(e.message)){sync(FILA.length>0);retenta();soltaLock();return}
       RETD=3000;await feito(it.id,r||{ok:false,erro:e.message});bombeia();soltaLock()})});
   sync(FILA.length>0)}
-async function feito(id,r){const it0=FILA.find(x=>x.id===id);if(it0&&r&&r.ok&&/^RES\|/.test((it0.p||{}).chave||''))r.msg='Reserva salva';guardaFeito(it0,r);FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
+// acerto do estoque que acompanha um lançamento (p._dep = lançamento principal): se o principal for recusado, o acerto não vai
+function msgSeg(it,m){if(!it||!(it.p||{})._dep)return m;if(m.ok)m.msg=it.a==='excluirRetirada'?'Rolos de volta no estoque':'Estoque acertado';else m.erro='o estoque de '+it.p.cliente+' não mudou ('+(m.erro||'erro')+')';return m}
+function soltaSeg(id,r){if(r.ok)return;const L=FILA.filter(x=>(x.p||{})._dep===id);if(!L.length)return;FILA=FILA.filter(x=>!L.includes(x));L.forEach(x=>idbOp('readwrite',st=>st.delete(x.id)).catch(()=>{}))}
+async function feito(id,r){const it0=FILA.find(x=>x.id===id);msgSeg(it0,r);soltaSeg(id,r);if(it0&&r&&r.ok&&/^RES\|/.test((it0.p||{}).chave||''))r.msg='Reserva salva';guardaFeito(it0,r);FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
 function fimItem(r){LOTE++;
   if(r.ok){toast(r.msg||'Salvo');if(r.data&&!FILA.length){FEITOS=[];setD(r.data)}else{monta();render()}}else{toast('Não salvou: '+r.erro);monta();render()}
   if(!FILA.length){sync(false);if(LOTE>1||FEITOS.length)setTimeout(()=>carregar(),300);LOTE=0}}
-if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='envia'){processaFila();return}if(m.tipo==='feito'){const it0=FILA.find(x=>x.id===m.id);if(it0&&m.ok&&/^RES\|/.test((it0.p||{}).chave||''))m.msg='Reserva salva';guardaFeito(it0,m);FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='envia'){processaFila();return}if(m.tipo==='feito'){const it0=FILA.find(x=>x.id===m.id);if(it0&&m.ok&&/^RES\|/.test((it0.p||{}).chave||''))m.msg='Reserva salva';msgSeg(it0,m);soltaSeg(m.id,m);guardaFeito(it0,m);FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
 window.addEventListener('online',()=>{if(FILA.length)processaFila();carregar()});
-function acao(action,p,fechar=true){if(p&&typeof p==='object')p._sd=1;const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:action,p,pin:PIN,api:API};FILA.push(it);idbOp('readwrite',st=>st.put(it)).catch(()=>{});
+function acao(action,p,fechar=true){const seg=(p&&p._seg)||[];if(p&&typeof p==='object'){delete p._seg;p._sd=1}const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:action,p,pin:PIN,api:API};
+  const its=[it].concat(seg.map((z,n)=>({id:it.id+'-s'+n,a:z.a,p:Object.assign({_sd:1,_dep:it.id,_g:chaveF(it)},z.p),pin:PIN,api:API})));its.forEach(z=>FILA.push(z));idbOp('readwrite',st=>{let q;its.forEach(z=>q=st.put(z));return q}).catch(()=>{});
   if(fechar)close_();monta();render();toast(navigator.onLine?'Salvando…':'Salvo no celular · envia quando tiver sinal');processaFila()}
 function vFila(){if(!FILA.length)return'';return`<div class="fila"><span>${FILA.length} lançamento${FILA.length>1?'s':''} ${navigator.onLine?'sendo enviado…':'aguardando sinal (já está salvo no celular)'}</span>${navigator.onLine?`<button onclick="processaFila()">Enviar agora</button>`:''}</div>`}
 // aplica o lançamento na tela na hora, mesmo sem sinal
@@ -396,6 +400,24 @@ const somaC=c=>Object.values(c||{}).reduce((s,n)=>s+(+n||0),0);
 function achaV(aba,linha){return D.vendas.find(x=>x.aba===aba&&x.linha===+linha)}
 function achaR(linha){return (D.inv.retiradas||[]).find(x=>x.linha===+linha)}
 function baixaEst(cores,kgv){const e=D.inv.estoque;for(const k in cores){e.cores[k]=(e.cores[k]||0)-cores[k];e.qtde-=cores[k]}e.kg-=(+kgv||0)}
+const devolveEst=(cores,kgv)=>{const n={};for(const k in cores||{})n[k]=-cores[k];baixaEst(n,-(+kgv||0))};
+/* cada entrega de encomenda tem a sua saída no inventário da planilha (r.baixa = "aba L<linha>" do pedido). Excluir o pedido apaga a saída; corrigir a entrega acerta a saída que já existe */
+function semAcE(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+const refS=x=>x.aba+' L'+x.linha,saidasDe=x=>!x||x.tipo==='pronta'||!x.linha?[]:(D.inv.retiradas||[]).filter(r=>r.baixa===refS(x));
+// entregas de antes do inventário atual não contam no estoque
+const contaEst=d=>{const i=(D.inv.pedidos||[]).map(p=>p.dataEntrega).filter(Boolean).sort()[0];return !!d&&(!i||d>=i)};
+// entrega que acabou de ser salva ainda não tem o número da linha da saída: espera os dados da planilha
+async function saidasCertas(i){const ok=()=>saidasDe(porH(i)).every(r=>r.linha);if(ok())return true;
+  if(!navigator.onLine){toast('A entrega ainda não subiu para a planilha. Tente quando tiver sinal.');return false}
+  for(let t=0;t<40&&!ok();t++){loading(true);if(FILA.length)processaFila();else if(!CARR)await carregar();if(!ok())await new Promise(z=>setTimeout(z,500))}loading(false);
+  if(ok())return true;toast('A entrega ainda está subindo para a planilha. Tente de novo em instantes.');return false}
+// entrega corrigida: a diferença entra na última saída do pedido (e volta para as anteriores se precisar tirar mais)
+function acertaSaidas(x,S,p){const r2=n=>Math.round(n*100)/100,L=S.slice().sort((a,b)=>String(a.data).localeCompare(String(b.data))||a.linha-b.linha).map(r=>({r,c:Object.assign({},r.entregue),kg:+r.kgEntregue||0,d:r.data,m:false})),u=L.length-1;if(u<0)return[];
+  new Set([...Object.keys(p.cores),...L.flatMap(z=>Object.keys(z.c))]).forEach(k=>{let d=(+p.cores[k]||0)-L.reduce((s,z)=>s+(+z.c[k]||0),0);if(d>0){L[u].c[k]=(+L[u].c[k]||0)+d;L[u].m=true}
+    for(let j=u;j>=0&&d<0;j--){const t=Math.min(+L[j].c[k]||0,-d);if(t>0){L[j].c[k]-=t;d+=t;L[j].m=true}}});
+  let q=r2((+p.kg||0)-L.reduce((s,z)=>s+z.kg,0));if(q>0){L[u].kg=r2(L[u].kg+q);L[u].m=true}for(let j=u;j>=0&&q<0;j--){const t=Math.min(L[j].kg,-q);if(t>0){L[j].kg=r2(L[j].kg-t);q=r2(q+t);L[j].m=true}}
+  if(p.data&&L[u].d!==p.data&&(!u||p.data!==x.dataEntrega)){L[u].d=p.data;L[u].m=true}
+  return L.filter(z=>z.m).map(z=>{const c={};for(const k in z.c)if(z.c[k])c[k]=z.c[k];return{a:'novaRetirada',p:{linha:z.r.linha,cliente:x.cliente,data:z.d,cores:c,kg:z.kg,precoKg:z.r.precoKg||x.precoKg,status:'baixa '+refS(x)}}})}
 const LIXK='tec_lix',lixLe=()=>{try{return JSON.parse(getStore(LIXK)||'[]')}catch(e){return[]}};
 function lixGuarda(x){const L=lixLe();L.unshift({id:Date.now(),quando:new Date().toISOString(),tipo:x.tipo,cliente:x.cliente,data:x.data,precoKg:x.precoKg,cores:Object.assign({},x.tipo==='pronta'?x.entregue:x.pedido),recebido:x.recebido||'',kg:x.kgEntregue||0,frete:x.frete||0,prazo:pzV(x)});store(LIXK,JSON.stringify(L.slice(0,40)))}
 function fLixeira(){const L=lixLe();open_(`<h2>Apagados</h2><p class="mut" style="font-size:13px">Pedidos e retiradas apagados neste celular. Restaurar lança de novo na planilha.</p>${L.map(z=>`<div class="card"><div class="row sp"><b>${esc(z.cliente)}</b><span class="pill">${z.tipo==='pronta'?'Retirada':'Pedido'} · ${dbr(z.data)}</span></div><div class="mut" style="font-size:13px;margin-top:2px">${Object.entries(z.cores).filter(([k,n])=>n).map(([k,n])=>n+' '+esc(k)).join(' · ')} · apagado ${dbr(String(z.quando).slice(0,10))}</div><div class="row" style="gap:8px;margin-top:8px"><button class="btn" style="margin:0;flex:1;padding:9px" onclick="lixRest(${z.id})">Restaurar</button><button class="btn sec" style="margin:0;flex:0 0 auto;padding:9px 12px" onclick="lixTira(${z.id})">Esquecer</button></div></div>`).join('')||'<p class="mut">Nada apagado.</p>'}`)}
@@ -403,10 +425,10 @@ function lixTira(id){store(LIXK,JSON.stringify(lixLe().filter(z=>z.id!==id)));fL
 function lixRest(id){const z=lixLe().find(z=>z.id===id);if(!z)return;store(LIXK,JSON.stringify(lixLe().filter(q=>q.id!==id)));
   if(z.tipo==='pronta')acao('novaRetirada',{cliente:z.cliente,data:z.data,cores:z.cores,kg:z.kg,precoKg:z.precoKg,frete:z.frete});
   else{pzNovo(z.cliente,z.data,z.cores,z.prazo);acao('salvarPedido',{cliente:z.cliente,data:z.data,precoKg:z.precoKg,cores:z.cores,recebido:z.recebido,forcar:true})}}
-async function excluir(i){const x=porH(i);if(!x)return mudou();const q=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
-  if(!await pergunta(`Excluir ${x.tipo==='pronta'?'a retirada':'o pedido'} de ${x.cliente} de ${dbr(x.data)} (${n0(q)} rolos)? Isso não tem volta.`))return;
+async function excluir(i){if(!await saidasCertas(i))return;const x=porH(i);if(!x)return mudou();const volta=x.tipo==='pronta'?x.qtdEntregue:contaEst(x.dataEntrega)?x.qtdEntregue:0;const q=x.tipo==='pronta'?x.qtdEntregue:x.qtdPedido;
+  if(!await pergunta(`Excluir ${x.tipo==='pronta'?'a retirada':'o pedido'} de ${x.cliente} de ${dbr(x.data)} (${n0(q)} rolos)?${volta>0?(volta===1?' O rolo entregue volta':' Os '+n0(volta)+' rolos entregues voltam')+' para o estoque.':' Isso não tem volta.'}`))return;
   lixGuarda(x);{const c=codCompra(x);if(SANM&&SANM[c])sanGrava(c,null)}
-  if(x.tipo==='pronta')acao('excluirRetirada',{linha:x.linha,cliente:x.cliente,data:x.data});else acao('excluirPedido',{aba:x.aba,linha:x.linha,cliente:x.cliente,data:x.data})}
+  if(x.tipo==='pronta')acao('excluirRetirada',{linha:x.linha,cliente:x.cliente,data:x.data});else acao('excluirPedido',{aba:x.aba,linha:x.linha,cliente:x.cliente,data:x.data,_seg:saidasDe(x).filter(r=>r.linha).map(r=>({a:'excluirRetirada',p:{linha:r.linha,cliente:r.cliente==='(sem cliente)'?'':r.cliente,data:r.data}}))})}
 function aplica(a,p){
   if(/^nf(Recebido|Repasse|Registrar|SaldoInicial)$/.test(a)){const C=D.nfCaixa=D.nfCaixa||{saldo:0,aReceber:0,itens:[]};
     if(a==='nfRecebido'){const x=C.itens.find(y=>y.linha===+p.linha);if(x&&x.status==='A receber'){x.status='Recebido';x.em=hoje();C.saldo+=x.valor;C.aReceber-=x.valor}}
@@ -418,18 +440,22 @@ function aplica(a,p){
   if(a==='receberFornecedor'){const x=D.inv.pedidos.find(r=>r.linha===+p.linha);if(!x)return;const e=D.inv.estoque;for(const k of D.cores){const d=(p.cores[k]||0)-((x.entregue||{})[k]||0);if(d){e.cores[k]=(e.cores[k]||0)+d;e.qtde+=d}}e.kg+=(+p.kg||0)-(x.kgEntregue||0);
     x.dataEntrega=p.data;x.entregue=p.cores;x.qtdEntregue=somaC(p.cores);x.kgEntregue=p.kg;x.statusEnt=Object.keys(x.pedido||{}).some(k=>(x.pedido[k]||0)>(p.cores[k]||0))?'parcial':'';return}
   if(a==='encerrarFornecedor'){const x=D.inv.pedidos.find(r=>r.linha===+p.linha);if(x)x.statusEnt='encerrado';return}
-  if(a==='excluirPedido'){D.vendas=D.vendas.filter(x=>!(x.aba===p.aba&&x.linha===+p.linha));return}
-  if(a==='excluirRetirada'){const x=achaR(p.linha);if(x){const e=D.inv.estoque;for(const k in x.entregue){e.cores[k]=(e.cores[k]||0)+x.entregue[k];e.qtde+=x.entregue[k]}D.inv.retiradas=D.inv.retiradas.filter(r=>r!==x)}return}
+  if(a==='excluirPedido'){const x=achaV(p.aba,p.linha);if(!x||x.cliente!==p.cliente||x.data!==p.data)return;if(contaEst(x.dataEntrega))devolveEst(x.entregue,x.kgEntregue);D.vendas=D.vendas.filter(v=>v!==x);return}
+  if(a==='excluirRetirada'){const x=achaR(p.linha);if(x){if(!x.baixa)devolveEst(x.entregue,x.kgEntregue);D.inv.retiradas=D.inv.retiradas.filter(r=>r!==x)}return}
   if(a==='excluirPedidoFornecedor'){D.inv.pedidos=D.inv.pedidos.filter(r=>r.linha!==+p.linha);return}
   if(a==='salvarPedido'&&!p.aba&&!p.forcar&&D.vendas.some(x=>!x.pend&&x.cliente===p.cliente&&x.data===p.data&&D.cores.every(k=>(x.pedido[k]||0)===(p.cores[k]||0))))return;
   if(a==='salvarPedido'){const q=somaC(p.cores),pk=p.precoKg||D.padrao.precoKg,kp=q*D.padrao.kgRolo;let x=p.aba&&p.linha?achaV(p.aba,p.linha):null;
     if(!x){x={tipo:'encomenda',aba:'',linha:0,protocolo:'(enviando)',entregue:{},qtdEntregue:0,kgEntregue:0,valorReal:0,recebido:0,pago:false,frete:0,fotos:[],rolos:[],pend:true};D.vendas.push(x)}
     Object.assign(x,{data:p.data,cliente:p.cliente,precoKg:pk,pedido:p.cores,qtdPedido:q,kgPedido:kp,estimado:kp*pk,mes:(p.data||'').slice(0,7)});if(p.recebido!==''&&p.recebido!=null)x.recebido=+p.recebido;
     if(!D.clientes.includes(p.cliente))D.clientes.push(p.cliente)}
-  else if(a==='registrarEntrega'){const x=achaV(p.aba,p.linha);if(!x)return;x.dataEntrega=p.data;x.entregue=p.cores;x.qtdEntregue=somaC(p.cores);x.kgEntregue=p.kg;x.valorReal=Math.round(p.kg*x.precoKg*100)/100;if(p.frete!=null)x.frete=+p.frete||0;
-    x.statusEnt=Object.keys(x.pedido||{}).some(k=>(x.pedido[k]||0)>(p.cores[k]||0))?'parcial':'';if(p.doEstoque){x.doEstoque=true;baixaEst(p.append?p.coresParte:p.cores,p.append?p.kgParte:p.kg);(D.inv.retiradas=D.inv.retiradas||[]).push({baixa:true,pend:true,cliente:x.cliente,data:p.data,entregue:p.append?p.coresParte:p.cores,qtdEntregue:somaC(p.append?p.coresParte:p.cores)})}}
+  else if(a==='registrarEntrega'){const x=achaV(p.aba,p.linha);if(!x)return;const R=D.inv.retiradas=D.inv.retiradas||[],ref=refS(x),q=somaC(p.cores),d0=x.dataEntrega,
+      ja=d0===p.data&&(x.kgEntregue||0)===(+p.kg||0)&&D.cores.every(k=>(+(x.entregue||{})[k]||0)===(+p.cores[k]||0)),av=p.doEstoque||x.doEstoque?null:R.find(r=>!r.baixa&&semAcE(r.cliente)===semAcE(x.cliente)&&r.data===p.data&&(r.qtdEntregue||0)===q);
+    // mesma conta do servidor: volta o que estava entregue e sai o que ficou (retirada avulsa igual já tinha saído)
+    if(contaEst(d0))devolveEst(x.entregue,x.kgEntregue);if(av){av.baixa=ref;x.doEstoque=true}else if(contaEst(p.data))baixaEst(p.cores,p.kg);
+    x.dataEntrega=p.data;x.entregue=p.cores;x.qtdEntregue=somaC(p.cores);x.kgEntregue=p.kg;x.valorReal=Math.round(p.kg*x.precoKg*100)/100;if(p.frete!=null)x.frete=+p.frete||0;
+    x.statusEnt=Object.keys(x.pedido||{}).some(k=>(x.pedido[k]||0)>(p.cores[k]||0))?'parcial':'';if(p.doEstoque&&!ja){x.doEstoque=true;const c=p.append?p.coresParte:p.cores;R.push({baixa:ref,pend:true,cliente:x.cliente,data:p.data,entregue:c,qtdEntregue:somaC(c),kgEntregue:p.append?p.kgParte:p.kg})}}
   else if(a==='pagamentoVenda'){const x=p.tipo==='pronta'?achaR(p.linha):achaV(p.aba,p.linha);if(!x)return;const novo=p.total!=null&&p.total!==''?+p.total:(x.recebido||0)+(+p.add||0);x.recebido=Math.round(novo*100)/100;if(x.tipo==='pronta'||x.valorReal)x.pago=novo>=totalV(x)-0.01;if(p.pagoFornecedor!=null)x.pagoFornecedor=!!p.pagoFornecedor}
-  else if(a==='novaRetirada'){let x=p.linha?achaR(p.linha):null;if(!x){x={tipo:'pronta',aba:D.inv.aba,linha:0,pago:false,recebido:0,fotos:[],rolos:[],pend:true};D.inv.retiradas.push(x);baixaEst(p.cores,p.kg)}
+  else if(a==='novaRetirada'){let x=p.linha?achaR(p.linha):null;if(p.linha&&!x)return;if(x&&!x.baixa){devolveEst(x.entregue,x.kgEntregue);baixaEst(p.cores,p.kg)}if(!x){x={tipo:'pronta',aba:D.inv.aba,linha:0,pago:false,recebido:0,fotos:[],rolos:[],pend:true};D.inv.retiradas.push(x);baixaEst(p.cores,p.kg)}
     Object.assign(x,{cliente:p.cliente,data:p.data,mes:(p.data||'').slice(0,7),entregue:p.cores,qtdEntregue:somaC(p.cores),kgEntregue:p.kg,precoKg:p.precoKg,valorReal:Math.round(p.kg*p.precoKg*100)/100});if(p.frete!=null)x.frete=+p.frete||0}
   else if(a==='salvarExtras'){const x=achaV(p.aba,p.linha);if(x&&p.status!=null)x.statusEnt=p.status}
   else if(a==='salvarNF'){const x=p.tipo==='pronta'?achaR(p.linha):achaV(p.aba,p.linha);if(x)x.nfValor=p.valor}
@@ -745,10 +771,10 @@ async function garanteFotos(){const F=ROLOS.filter(r=>r.b64&&!r.foto);if(!F.leng
     catch(e){if(/rate limit/i.test(e.message))OCR_PAUSA=Math.max(OCR_PAUSA,Date.now()+3000);await new Promise(z=>setTimeout(z,900))}}}
   const n=ROLOS.filter(r=>r.b64&&!r.foto).length;if(!n)return true;
   return await pergunta(n+(n>1?' fotos não subiram':' foto não subiu')+' para o Drive. Salvar assim mesmo? O link das fotos vai sem '+(n>1?'elas.':'ela.'))}
-async function sEntrega(i){if(precisaConferir())return;if(!await garanteFotos())return;const x=porH(i);if(!x)return mudou();const p={aba:x.aba,linha:x.linha,data:val('fdt'),cores:lerCores('fc'),kg:num(val('fkg')),frete:num(val('ffr')),doEstoque:!x.doEstoque&&!(D.inv.retiradas||[]).some(r=>r.cliente===x.cliente&&r.data===val('fdt')&&(r.qtdEntregue||0)===Object.values(lerCores('fc')).reduce((a,b)=>a+(+b||0),0))};
+async function sEntrega(i){if(precisaConferir())return;if(!await garanteFotos())return;if(!RESTO&&!await saidasCertas(i))return;const x=porH(i);if(!x)return mudou();const S=RESTO?[]:saidasDe(x),p={aba:x.aba,linha:x.linha,data:val('fdt'),cores:lerCores('fc'),kg:num(val('fkg')),frete:num(val('ffr')),doEstoque:!S.length&&!x.doEstoque&&contaEst(val('fdt'))&&!(D.inv.retiradas||[]).some(r=>!r.baixa&&semAcE(r.cliente)===semAcE(x.cliente)&&r.data===val('fdt')&&(r.qtdEntregue||0)===Object.values(lerCores('fc')).reduce((a,b)=>a+(+b||0),0))};
   if(RESTO){const c=Object.assign({},x.entregue);for(const k in p.cores)c[k]=(c[k]||0)+p.cores[k];p.cores=c;p.kg=Math.round(((x.kgEntregue||0)+p.kg)*100)/100;p.frete=Math.round(((x.frete||0)+p.frete)*100)/100;p.coresParte=lerCores('fc');p.kgParte=num(val('fkg'));p.append=true;p.doEstoque=true}
   if(ROLOS.some(r=>r.st==='lendo'||r.st==='fila'))return toast('Espere terminar a leitura das fotos');
-  if(ROLOS.length){p.rolos=rolosOk();p.fotos=fotosOk()}acao('registrarEntrega',p);sepAprovou()}
+  if(ROLOS.length){p.rolos=rolosOk();p.fotos=fotosOk()}p._seg=acertaSaidas(x,S,p);acao('registrarEntrega',p);sepAprovou()}
 function reduzir(file){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const M=1600,sc=Math.min(1,M/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const thumb=(()=>{const t=document.createElement('canvas');const s2=96/Math.max(c.width,c.height);t.width=c.width*s2;t.height=c.height*s2;t.getContext('2d').drawImage(c,0,0,t.width,t.height);return t.toDataURL('image/jpeg',.7)})();res({b64:c.toDataURL('image/jpeg',.82).split(',')[1],thumb});URL.revokeObjectURL(img.src)};img.onerror=rej;img.src=URL.createObjectURL(file)})}
 // ---- PESO DO ROLO: ao tocar limpa o campo, abre o teclado de números e a vírgula entra sozinha (1956 = 19,56) ----
 (function(){const eh=t=>t&&t.classList&&t.classList.contains('kgm');
@@ -1714,7 +1740,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v44'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v45'})}
 </script>
 </body>
 </html>
