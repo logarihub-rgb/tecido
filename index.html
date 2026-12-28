@@ -185,6 +185,12 @@ input,select,textarea{font-size:17px!important;min-height:46px;border-radius:12p
 /* X de fechar com toque de 44 px e nada por baixo dele */
 .lg-x{top:8px;right:6px;width:44px;height:44px;border-radius:0;line-height:44px;background:radial-gradient(circle,#3a342a 16px,transparent 16.6px)}
 .lg-x+.sx{display:none}.lg-x+:not(.sx),.lg-x+.sx+*{margin-right:46px!important}
+/* equipe: só a tela de separação */
+body.eq nav,body.eq .hb,body.eq .lg-fab{display:none!important}
+.rolo .rft{width:48px;height:48px;border-radius:6px;border:1px solid var(--line);background:#1b1916;font-size:20px;color:var(--ink)}
+.sepc{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.sepc:last-child{border-bottom:0}.sepc span:first-child{display:flex;align-items:center;gap:8px}
+.sepc b{font-weight:700}
 </style>
 </head>
 <body>
@@ -315,7 +321,7 @@ function getStore(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
 function loading(on){let e=$('#ld');if(on&&!e){e=document.createElement('div');e.id='ld';e.className='load';e.textContent='Carregando…';document.body.appendChild(e)}if(!on&&e)e.remove()}
 const API='https://script.google.com/macros/s/AKfycbyQv3EXg8p4_41qEuMetFS5D7rf9SCjlbpyPJ3i71U3NaOEJM9qj5SaHOn49GnSwUYc/exec';
-async function post(action,p){const r=await fetch(API,{method:'POST',body:JSON.stringify({pin:PIN,action,p:p||{}}),redirect:'follow'});const j=await r.json();if(!j||!j.ok)throw new Error(j?j.erro:'Erro');return j}
+async function post(action,p){if(EQ&&action==='ocr')return sepPost('sep_ocr',p);const r=await fetch(API,{method:'POST',body:JSON.stringify({pin:PIN,action,p:p||{}}),redirect:'follow'});const j=await r.json();if(!j||!j.ok)throw new Error(j?j.erro:'Erro');return j}
 async function call(action,p,quiet){if(!quiet)loading(true);try{return await post(action,p)}catch(e){if(/Failed to fetch|NetworkError|Load failed|JSON/.test(e.message))throw new Error('Sem conexão. Tente de novo.');throw e}finally{if(!quiet)loading(false)}}
 function sync(on){const e=$('#sync');if(e)e.className='sync'+(on?' on':'')}
 const CK=()=>'tec_d_'+PIN;
@@ -324,7 +330,9 @@ const AC_CENTRAL='https://script.google.com/macros/s/AKfycbxjWT6DQ8x0DDpiM90QPeM
 function lgNS(){const a=$('#lgNSb'),b=$('#lgPINb'),v=a.style.display!=='none';a.style.display=v?'none':'block';b.style.display=v?'block':'none'}
 async function entrarNS(){const n=$('#lnome').value.trim(),s=$('#lsenha').value,e=$('#lerr');if(!n||!s){e.textContent='Informe nome e senha';return}
   e.textContent='Entrando…';try{const u=navigator.userAgent||'',ap=(/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'Outro')+(matchMedia('(display-mode: standalone)').matches?' · app':'');
-  const r=await fetch(AC_CENTRAL,{method:'POST',body:JSON.stringify({action:'acesso_entrar',p:{nome:n,senha:s,app:'tecido',aparelho:ap}})});const j=await r.json();if(!j||!j.ok)throw new Error(j?j.erro:'Erro');$('#lsenha').value='';e.textContent='';entrar(j.token)}
+  const ent=app=>fetch(AC_CENTRAL,{method:'POST',body:JSON.stringify({action:'acesso_entrar',p:{nome:n,senha:s,app,aparelho:ap}})}).then(r=>r.json());let j=await ent('tecido'),eq=false;
+  if(j&&!j.ok&&/n[ãa]o tem acesso/i.test(j.erro||'')){const k=await ent('tecequipe');if(k&&k.ok){j=k;eq=true}}
+  if(!j||!j.ok)throw new Error(j?j.erro:'Erro');$('#lsenha').value='';e.textContent='';eq?entrarEquipe(j.token):entrar(j.token)}
   catch(x){e.textContent=/Failed to fetch|NetworkError|Load failed/.test(x.message)?'Sem conexão. Tente de novo.':x.message}}
 async function entrar(tk){PIN=(typeof tk==='string'?tk:$('#pin').value).trim();if(!PIN)return;await filaInicia();const cache=getStore(CK());
   if(cache){try{store('tec_pin',PIN);abrir();setD(JSON.parse(cache),true);carregar();return}catch(e){}}
@@ -333,8 +341,8 @@ function abrir(){$('#login').style.display='none';$('#app').style.display='block
 let CARR=false,RAW=null,EXT=null,FILA=[],PEDE_EXT=false;
 const EK=()=>'tec_ext_'+PIN;
 function extLocal(){if(EXT)return EXT;try{EXT=JSON.parse(getStore(EK())||'null')}catch(e){EXT=null}return EXT}
-async function carregar(force){if(CARR)return;CARR=true;sync(true);if(!D)loading(true);
-  try{const ex=extLocal(),t0=Date.now();const r=await call('dados',{force:!!force,ev:ex?ex.versao:''},true);FEITOS=FEITOS.filter(f=>f.t>t0);setD(r.data);if(FEITOS.length&&!FILA.length)setTimeout(()=>carregar(),1500);if(force)toast('Atualizado')}
+async function carregar(force){if(EQ)return eqCarregar(force);if(CARR)return;CARR=true;sync(true);if(!D)loading(true);
+  try{const ex=extLocal(),t0=Date.now();const r=await call('dados',{force:!!force,ev:ex?ex.versao:''},true);FEITOS=FEITOS.filter(f=>f.t>t0);setD(r.data);setTimeout(sepSync,600);if(FEITOS.length&&!FILA.length)setTimeout(()=>carregar(),1500);if(force)toast('Atualizado')}
   catch(e){if(/PIN/.test(e.message)){store('tec_pin');store(CK());store(EK());location.reload();return}if(!D)toast(e.message);else if(force)toast('Sem sinal — usando os dados do celular')}
   finally{CARR=false;sync(FILA.length>0);loading(false);if(FILA.length)processaFila()}}
 // dados = o que veio do servidor (RAW) + extrato dos meses fechados + lançamentos ainda não enviados
@@ -429,7 +437,7 @@ function aplica(a,p){
   else if(a==='excluirEmpresa'){D.cadastro=(D.cadastro||[]).filter(z=>z.linha!==+p.linha)}
 }
 function ir(t){if(t!==TAB){if(SUBT.has(t))DE[t]=TAB;TAB=t;history.pushState({t},'')}window.scrollTo(0,0);render()}
-function render(){if(!D)return;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===(LGNAV[TAB]||TAB)));const v=$('#view');let h='';try{h=({avisos:vAvisos,assist:vAssist,inicio:vInicio,vendas:vVendas,estoque:vEstoque,reserva:vReserva,credito:vCredito,relat:vRelat,mais:vMaisT,config:vConfigT,registro:vRegistro,clientes:vClientes,sugestao:vSugestao})[TAB]()}catch(e){h='<p class="mut">Erro: '+esc(e.message)+'</p>'}v.innerHTML=vFila()+crumb()+h}
+function render(){if(EQ){$('#view').innerHTML=vEquipe();return}if(!D)return;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===(LGNAV[TAB]||TAB)));const v=$('#view');let h='';try{h=({avisos:vAvisos,assist:vAssist,inicio:vInicio,separacao:vSeparacao,vendas:vVendas,estoque:vEstoque,reserva:vReserva,credito:vCredito,relat:vRelat,mais:vMaisT,config:vConfigT,registro:vRegistro,clientes:vClientes,sugestao:vSugestao})[TAB]()}catch(e){h='<p class="mut">Erro: '+esc(e.message)+'</p>'}v.innerHTML=vFila()+crumb()+h}
 // botão voltar do celular: fecha foto, câmera, janela; senão volta para a aba anterior
 let MST=[],SKIP=0;
 window.addEventListener('popstate',e=>{
@@ -466,11 +474,11 @@ function statusV(x){
 }
 
 /* ===== Todas as telas: um lugar só para achar qualquer tela ou conta ===== */
-const TELA_NOME={inicio:'Início',vendas:'Vendas',estoque:'Estoque',credito:'Fornecedor',mais:'Todas as telas',relat:'Relatórios',clientes:'Clientes',sugestao:'O que pedir ao fornecedor',avisos:'Avisos no celular',assist:'Vértice',config:'Configurações',registro:'Registro',reserva:'Reserva SC'};
-const SUBT=new Set(['relat','clientes','sugestao','avisos','assist','config','registro']);
+const TELA_NOME={inicio:'Início',vendas:'Vendas',estoque:'Estoque',credito:'Fornecedor',mais:'Todas as telas',relat:'Relatórios',clientes:'Clientes',sugestao:'O que pedir ao fornecedor',avisos:'Avisos no celular',assist:'Vértice',config:'Configurações',registro:'Registro',reserva:'Reserva SC',separacao:'Separação da equipe'};
+const SUBT=new Set(['separacao','relat','clientes','sugestao','avisos','assist','config','registro']);
 const DE={};
 function TELAS(){const dono=D.user.dono;return [
- ['Vendas',[['🧾','Vendas em aberto','vendas:aberto','pedido encomenda cliente aberto venda'],['🚚','A entregar (por dia)','vendas:A entregar','entregar entrega carga dia atrasado hoje'],['💵','A receber: quem me deve','vendas:A receber','receber deve devendo pagamento cobrar dinheiro'],['✅','Vendas concluídas','vendas:Concluído','concluido entregue pago historico mes'],['🗑','Apagados','!fLixeira','apagado excluido lixeira restaurar'],['👥','Clientes e CNPJ','clientes','cliente cadastro cnpj razao social inscricao']]],
+ ['Vendas',[dono?['🧵','Separação da equipe','separacao','equipe separar separacao conferir pesos rolos foto etiqueta']:null,['🧾','Vendas em aberto','vendas:aberto','pedido encomenda cliente aberto venda'],['🚚','A entregar (por dia)','vendas:A entregar','entregar entrega carga dia atrasado hoje'],['💵','A receber: quem me deve','vendas:A receber','receber deve devendo pagamento cobrar dinheiro'],['✅','Vendas concluídas','vendas:Concluído','concluido entregue pago historico mes'],['🗑','Apagados','!fLixeira','apagado excluido lixeira restaurar'],['👥','Clientes e CNPJ','clientes','cliente cadastro cnpj razao social inscricao']]],
  ['Estoque',[['📦','Estoque de rolos','estoque','estoque rolo cor livre encomendado retirada'],resAtiva()?['🛑','Reserva SC (15/12 a 05/01)','reserva','reserva ferias fabrica semana']:null,['📤','Nova retirada (pronta entrega)','!fRetirada','retirada pronta entrega saida vender']]],
  ['Fornecedor',[['🧾','Notas e limite do fornecedor','credito','nota credito limite pagar quitar vencimento meta fornecedor'],['🚛','Pedidos ao fornecedor e chegadas','credito#pedforn','chegada caminho receber pedido fornecedor chegou'],['📈','O que pedir ao fornecedor','sugestao','sugestao projecao pedir comprar previsao'],['➕','Novo pedido ao fornecedor','!fFornecedor','pedido fornecedor comprar rolos'],dono&&D.nfCaixa?['💰','Caixa da NF (1%)','!fCaixaNF','nota fiscal nf caixa repasse imposto']:null]],
  ['Relatórios',[['📊','Relatórios por mês','relat','relatorio kg faturado lucro mes cor cliente recalcular'],dono?['🕘','Registro (quem fez o quê)','!lgAbreRegistro','registro historico quem fez']:null]],
@@ -496,6 +504,7 @@ function sair(){(async()=>{if(FILA.length&&!await pergunta('Tem lançamentos ain
 /* o que precisa de você, no topo do Início */
 let PREC_TUDO=false;
 function precisaHTML(){const L=[],H=hoje();
+  try{const n=sepPara().length;if(n)L.push({n:3,t:'Conferir separação da equipe',d:n+' pedido'+(n>1?'s':'')+' separado'+(n>1?'s':'')+' esperando você',go:"ir('separacao')"})}catch(e){}
   try{D.credito.aberto.forEach(x=>{const m=metaN(x);if(m>2)return;L.push({n:x.dias<0||m<0?3:2,t:x.dias<0?'Nota do fornecedor vencida':m<0?'Nota passou da meta de 10 dias':m===0?'Pagar nota hoje':'Pagar nota em '+m+' dia'+(m>1?'s':''),d:brl(x.valor)+' · nota de '+dbr(x.data),go:"ir('credito')"})})}catch(e){}
   try{const P=pendentes(),at=P.filter(x=>{const z=pzV(x);return z&&z<H}),hj=P.filter(x=>pzV(x)===H),r=a=>n0(a.reduce((s,x)=>s+faltaEnt(x).qtde,0));
     if(at.length)L.push({n:3,t:at.length+' entrega'+(at.length>1?'s':'')+' atrasada'+(at.length>1?'s':''),d:r(at)+' rolos · '+[...new Set(at.map(x=>x.cliente))].slice(0,3).join(', '),go:"telaVai('vendas:A entregar')"});
@@ -664,6 +673,7 @@ function detV(i){
   const fe=x.dataEntrega?faltaEnt(x):null;
   if(fe)h+=`<div class="card alert"><b>Falta entregar: ${faltaTxt(fe)}</b><div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0" onclick="fEntrega(${i},true)">Entregar o restante</button><button class="btn sec" style="margin:0" onclick="(async()=>{if(await pergunta('Encerrar o pedido? O que falta não será mais entregue.'))acao('salvarExtras',{aba:${jsq(x.aba)},linha:${x.linha},cliente:${jsq(x.cliente)},status:'encerrado'})})()">Encerrar</button></div></div>`;
   const entregue=x.tipo==='pronta'||x.dataEntrega;
+  {const sk=x.aba+'|'+x.linha,ss=SEP&&SEP.seps&&SEP.seps[sk];if(ss&&ss.status==='conferir')h+=`<button class="btn" onclick="SEPI=[${esc(JSON.stringify(sk))}];fConfSep(0)">Conferir separação da equipe</button>`}
   h+=sanBtn(x);
   if(entregue)h+=`<button class="btn wa" onclick="whatsV(${i},this)">WhatsApp + fotos${x.fotos&&x.fotos.length?' ('+x.fotos.length+')':''}</button>`;
   if(entregue)h+=`<div class="grid2"><button class="btn" style="margin:0" onclick="fPagto(${i})">Recebimento</button><button class="btn sec" style="margin:0" onclick="fNF(${i})">Nota fiscal</button></div>`;
@@ -716,9 +726,9 @@ function blocoFotos(i){return `<div class="card" style="margin-top:12px"><div cl
   <div class="row"><button class="btn sec" style="width:auto;margin:0;padding:10px 12px" onclick="falaRolos(${i})" title="Falar cor e peso">🎤</button><button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="abrirCamera(${i})">📷 Câmera</button><label class="btn sec" style="width:auto;margin:0;padding:10px 12px;cursor:pointer">🖼<input type="file" accept="image/*" multiple style="display:none" onchange="addFotos(this.files,${i});this.value=''"></label></div></div>
   <div class="rolos" id="frolos"></div><div id="ftot"></div></div>`}
 let RESTO=false;
-function fEntrega(i,resto){
+function fEntrega(i,resto,extra){CONFSEP=null;
   const x=porH(i);if(!x)return mudou();ROLOS=[];RESTO=!!resto;const fe=resto?faltaEnt(x):null;
-  open_(`<h2>${resto?'Restante':'Entrega'} · ${esc(x.cliente)}</h2><p class="mut" style="margin:0">${esc(x.protocolo)} · pedido de ${n0(x.qtdPedido)} rolos${resto?' · já entregues '+n0(x.qtdEntregue)+' ('+kg(x.kgEntregue)+')':''}</p>${blocoFotos(i)}
+  open_(`<h2>${resto?'Restante':'Entrega'} · ${esc(x.cliente)}</h2><p class="mut" style="margin:0">${esc(x.protocolo)} · pedido de ${n0(x.qtdPedido)} rolos${resto?' · já entregues '+n0(x.qtdEntregue)+' ('+kg(x.kgEntregue)+')':''}</p>${extra||''}${blocoFotos(i)}
   <label>Data da entrega</label><input id="fdt" type="date" value="${resto?hoje():(x.dataEntrega||hoje())}">
   <label>${resto?'Rolos desta entrega':'Rolos entregues por cor'}</label>${coresInput('fc',resto?fe.cores:(x.qtdEntregue?x.entregue:x.pedido))}
   <div class="grid2"><div><label>${resto?'Quilos desta entrega':'Quilos (peso líquido)'}</label><input id="fkg" inputmode="decimal" value="${!resto&&x.kgEntregue?String(x.kgEntregue).replace('.',','):''}" placeholder="ex: 191,41"></div><div><label>Frete ${resto?'desta entrega':'do cliente'} (R$)</label><input id="ffr" inputmode="decimal" value="${!resto&&x.frete?String(x.frete).replace('.',','):''}" placeholder="0,00"></div></div>
@@ -738,7 +748,7 @@ async function garanteFotos(){const F=ROLOS.filter(r=>r.b64&&!r.foto);if(!F.leng
 async function sEntrega(i){if(precisaConferir())return;if(!await garanteFotos())return;const x=porH(i);if(!x)return mudou();const p={aba:x.aba,linha:x.linha,data:val('fdt'),cores:lerCores('fc'),kg:num(val('fkg')),frete:num(val('ffr')),doEstoque:!x.doEstoque&&!(D.inv.retiradas||[]).some(r=>r.cliente===x.cliente&&r.data===val('fdt')&&(r.qtdEntregue||0)===Object.values(lerCores('fc')).reduce((a,b)=>a+(+b||0),0))};
   if(RESTO){const c=Object.assign({},x.entregue);for(const k in p.cores)c[k]=(c[k]||0)+p.cores[k];p.cores=c;p.kg=Math.round(((x.kgEntregue||0)+p.kg)*100)/100;p.frete=Math.round(((x.frete||0)+p.frete)*100)/100;p.coresParte=lerCores('fc');p.kgParte=num(val('fkg'));p.append=true;p.doEstoque=true}
   if(ROLOS.some(r=>r.st==='lendo'||r.st==='fila'))return toast('Espere terminar a leitura das fotos');
-  if(ROLOS.length){p.rolos=rolosOk();p.fotos=fotosOk()}acao('registrarEntrega',p)}
+  if(ROLOS.length){p.rolos=rolosOk();p.fotos=fotosOk()}acao('registrarEntrega',p);sepAprovou()}
 function reduzir(file){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const M=1600,sc=Math.min(1,M/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const thumb=(()=>{const t=document.createElement('canvas');const s2=96/Math.max(c.width,c.height);t.width=c.width*s2;t.height=c.height*s2;t.getContext('2d').drawImage(c,0,0,t.width,t.height);return t.toDataURL('image/jpeg',.7)})();res({b64:c.toDataURL('image/jpeg',.82).split(',')[1],thumb});URL.revokeObjectURL(img.src)};img.onerror=rej;img.src=URL.createObjectURL(file)})}
 // ---- PESO DO ROLO: ao tocar limpa o campo, abre o teclado de números e a vírgula entra sozinha (1956 = 19,56) ----
 (function(){const eh=t=>t&&t.classList&&t.classList.contains('kgm');
@@ -765,13 +775,13 @@ function conferir(j){if(j==null){j=ROLOS.findIndex(r=>!r.conf);if(j<0)j=0}const 
   let d=$('#fv');if(!d){d=document.createElement('div');d.id='fv';document.body.appendChild(d);history.pushState({fv:1},'')}
   const k=+r.kg||0,fora=k&&(k<15||k>23),n=ROLOS.length,feitos=ROLOS.filter(x=>x.conf).length;
   d.innerHTML=`<div style="display:block;padding:12px 14px;background:#111"><b>Foto ${j+1} de ${n}</b> <span class="mut">· ${feitos} conferida${feitos===1?'':'s'}</span>${r.conf?' <span style="color:var(--ok)">✓</span>':''}</div>
-  ${r.b64?`<img src="data:image/jpeg;base64,${r.b64}">`:'<div style="flex:1"></div>'}
+  ${r.b64?`<img src="data:image/jpeg;base64,${r.b64}">`:(r.foto?'<div style="flex:1;display:flex;align-items:center;justify-content:center;color:#9a8f7c">Carregando a foto…</div>':'<div style="flex:1"></div>')}
   <div style="display:block;padding:12px;background:#111">
    <div style="font-size:15px;margin-bottom:8px">${k?`Li <b>${kg(k)}</b>${r.cor?' · <b>'+esc(r.cor)+'</b>':''}. Está certo?`:'Não consegui ler o peso. Digite abaixo.'}</div>
    ${fora?'<div style="color:var(--bad);font-size:13px;margin-bottom:8px">⚠ Peso fora do normal (15 a 23 kg). Confira com atenção.</div>':''}
    <div style="display:flex;gap:8px;padding:0;background:none"><select id="cfcor" style="flex:1"><option value="">Cor?</option>${D.cores.map(c=>`<option ${c===r.cor?'selected':''}>${c}</option>`).join('')}</select><input id="cfkg" class="kgm" inputmode="numeric" placeholder="kg" value="${k?String(k).replace('.',','):''}"></div>
    <div style="display:flex;gap:8px;padding:0;margin-top:10px;background:none"><button class="btn sec" style="margin:0;flex:1" onclick="conferir(${Math.max(0,j-1)})">← Anterior</button><button class="btn sec" style="margin:0;flex:0 0 58px;font-size:20px" onclick="falaConf()" title="Falar">🎤</button><button class="btn" style="margin:0;flex:2" onclick="confOk()">✓ Certo · próxima</button></div>
-   <div class="mut" style="font-size:12px;margin-top:6px">Se estiver errado, toque no 🎤 e fale (ex.: “Preto 19,10”) ou corrija à mão. Falar “certo” confirma.</div></div>`}
+   <div class="mut" style="font-size:12px;margin-top:6px">Se estiver errado, toque no 🎤 e fale (ex.: “Preto 19,10”) ou corrija à mão. Falar “certo” confirma.</div></div>`;if(!r.b64&&r.foto)fotoRemota(j)}
 function confOk(){const r=ROLOS[CJ],k=num(val('cfkg')),c=val('cfcor');if(!(k>0))return toast('Digite o peso');if(!c)return toast('Escolha a cor');
   r.kg=k;r.cor=c;r.st='ok';r.conf=true;
   let nx=ROLOS.findIndex((x,i)=>i>CJ&&!x.conf);if(nx<0)nx=ROLOS.findIndex(x=>!x.conf);
@@ -832,11 +842,11 @@ function fecharCamera(){if(CAM){CAM.getTracks().forEach(t=>t.stop());CAM=null}co
 let LASTI=-1;
 function desenhaRolos(i){
   if(i===undefined)i=LASTI;LASTI=i;const el=$('#frolos');if(!el)return;
-  el.innerHTML=ROLOS.map((r,j)=>{const ag=r.st==='lendo'||r.st==='fila',ruim=r.st==='ver';return `<div class="rolo">${r.thumb?`<img src="${r.thumb}" onclick="conferir(${j})" style="${r.conf?'outline:2px solid var(--ok)':''}">`:'<div></div>'}
+  el.innerHTML=ROLOS.map((r,j)=>{const ag=r.st==='lendo'||r.st==='fila',ruim=r.st==='ver';return `<div class="rolo">${!r.thumb&&r.foto?`<button class="rft" onclick="conferir(${j})" aria-label="Ver a foto">📷</button>`:r.thumb?`<img src="${r.thumb}" onclick="conferir(${j})" style="${r.conf?'outline:2px solid var(--ok)':''}">`:'<div></div>'}
   <select onchange="ROLOS[${j}].cor=this.value;somaRolos()"><option value="">${r.st==='lendo'?'Lendo…':r.st==='fila'?'Na fila…':'Cor?'}</option>${D.cores.map(c=>`<option ${c===r.cor?'selected':''}>${c}</option>`).join('')}</select>
-  <input class="kgm" inputmode="numeric" value="${r.kg?String(r.kg).replace('.',','):''}" placeholder="${ag?'…':ruim?'digite':'kg'}" oninput="ROLOS[${j}].kg=num(this.value);if(ROLOS[${j}].kg)ROLOS[${j}].st='ok';somaRolos()" style="${ruim&&!r.kg?'border-color:var(--bad)':''}">
+  <input class="kgm" inputmode="numeric" value="${r.kg?String(r.kg).replace('.',','):''}" placeholder="${ag?'…':ruim?'digite':'kg'}" oninput="ROLOS[${j}].kg=num(this.value);if(ROLOS[${j}].kg)ROLOS[${j}].st='ok';somaRolos()" style="${ruim&&!r.kg?'border-color:var(--bad)':+r.kg&&(r.kg<15||r.kg>23)?'border-color:var(--warn);color:var(--warn)':''}">
   <span class="ac">${ruim&&!r.kg?`<button onclick="verFoto(${j})" title="Ver foto">👁</button><button onclick="tentaDeNovo(${j},${i})" title="Ler de novo">↻</button>`:''}<button class="x" onclick="ROLOS.splice(${j},1);desenhaRolos(${i})">×</button></span></div>`}).join('');
-  somaRolos();
+  somaRolos();sepConta();
 }
 function somaRolos(){
   const ok=ROLOS.filter(r=>+r.kg>0),tot=ok.reduce((s,r)=>s+ +r.kg,0),porCor={};
@@ -1243,7 +1253,96 @@ function vRelat(){
 }
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-(function(){const p=getStore('tec_pin');const lgL=p?[]:lgPins().filter(x=>!/^t:/.test(x));/* token de outro app não vale aqui e contava como senha errada */(async()=>{if(p){entrar(p);return}/* nunca escrever o código no campo: o Chrome oferecia atualizar a senha */for(const q of lgL){await entrar(q);if(getStore('tec_pin'))return}$('#pin').value='';const le=$('#lerr');if(le)le.textContent=''})();$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()})})();
+(function(){if(getStore('tec_eq')){entrarEquipe(getStore('tec_eq'));return}const p=getStore('tec_pin');const lgL=p?[]:lgPins().filter(x=>!/^t:/.test(x));/* token de outro app não vale aqui e contava como senha errada */(async()=>{if(p){entrar(p);return}/* nunca escrever o código no campo: o Chrome oferecia atualizar a senha */for(const q of lgL){await entrar(q);if(getStore('tec_pin'))return}$('#pin').value='';const le=$('#lerr');if(le)le.textContent=''})();$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()})})();
+
+
+/* ---------- SEPARAÇÃO PELA EQUIPE ----------
+   O pedido em aberto aparece para a equipe (acesso "Tecido · equipe"). Ela separa, fotografa as etiquetas, confere e manda.
+   O Manuel abre "Conferir separação", vê pesos, fotos e a conta, e salva a entrega. A equipe não vê preço nem venda. */
+let EQ=null,SEP=null,SEPC=false,SEPI=[],SEPX=null,CONFSEP=null;
+const SEPK='tec_sep_c';
+async function sepPost(a,p){const r=await fetch(AC_CENTRAL,{method:'POST',body:JSON.stringify({action:a,t:EQ?EQ.t:PIN,p:p||{}})});const j=await r.json();if(!j||!j.ok)throw new Error(j?j.erro:'Erro');return j}
+function entrarEquipe(t){EQ={t};store('tec_eq',t);document.body.classList.add('eq');$('#login').style.display='none';$('#app').style.display='block';TAB='equipe';
+  try{const c=JSON.parse(getStore(SEPK)||'null');if(c)eqSet(c)}catch(e){}eqCarregar()}
+function eqSet(d){SEP=d;D={cores:d.cores,user:d.user,vendas:[]};$('#sub').textContent=d.user.nome+' · '+String(d.atualizado||'').slice(-5);if(!$('#fv')&&!$('#cam'))render()}
+async function eqCarregar(force){if(SEPC)return;SEPC=true;sync(true);if(!SEP)loading(true);
+  try{const r=await sepPost('sep_dados');store(SEPK,JSON.stringify(r));if(MST.length)SEP=r;else eqSet(r);if(force)toast('Atualizado')}
+  catch(e){if(/Entre de novo/.test(e.message))return eqSair();toast(/Failed to fetch|NetworkError|Load failed/.test(e.message)?'Sem conexão. Tente de novo.':e.message)}
+  finally{SEPC=false;sync(false);loading(false)}}
+function eqSair(){store('tec_eq');store(SEPK);location.reload()}
+const sepCont=L=>{const c={};L.filter(r=>+r.kg>0&&r.cor).forEach(r=>c[r.cor]=(c[r.cor]||0)+1);return c};
+function sepLista(){const P=(SEP&&SEP.pedidos)||[],S=(SEP&&SEP.seps)||{};return P.map(x=>Object.assign({},x,{sep:S[x.chave]||null})).sort((a,b)=>((a.prazo||'9')+a.data).localeCompare((b.prazo||'9')+b.data))}
+function sepEstado(x){const s=x.sep;if(!s)return{t:'A separar',c:'pe',o:1};if(s.status==='refazer')return{t:'Refazer',c:'bad',o:0};if(s.status==='conferir')return{t:'Com o Manuel',c:'ok',o:3};if(s.status==='aprovado')return{t:'Conferido',c:'ok',o:4};return{t:'Separando · '+s.rolos.length+' de '+x.qtd,c:'warn',o:2}}
+function sepItem(x){const s=sepEstado(x),i=SEPI.push(x.chave)-1,H=hoje(),at=x.prazo&&x.prazo<H;
+  return `<button class="item" onclick="fSep(${i})"><div class="row sp"><b>${esc(x.cliente)}</b><span class="pill ${s.c}">${esc(s.t)}</span></div>
+  <div class="mut" style="font-size:13px;margin-top:3px">${x.prazo?`<span style="${at?'color:var(--bad)':x.prazo===H?'color:var(--warn)':''}">${x.prazo===H?'Entregar hoje':at?'Atrasado · era '+dbr(x.prazo):'Entregar '+dbr(x.prazo)}</span>`:'Pedido de '+dbr(x.data)} · ${n0(x.qtd)} rolos${x.parcial?' · restante':''}</div>
+  <div style="font-size:13.5px;margin-top:4px">${esc(faltaTxt({cores:x.cores}))}</div>${x.sep&&x.sep.status==='refazer'&&x.sep.motivo?`<div style="font-size:13px;color:var(--bad);margin-top:4px">${esc(x.sep.motivo)}</div>`:''}</button>`}
+function vEquipe(){SEPI=[];if(!SEP)return '<p class="mut">Carregando…</p>';const L=sepLista().filter(x=>sepEstado(x).o<4);
+  let h=`<div class="lg-sub">${L.length?L.length+' pedido'+(L.length>1?'s':'')+' em aberto':'Nenhum pedido para separar agora'}</div>`;
+  [['Refazer',0],['Para separar',1],['Separando',2],['Enviados para o Manuel',3]].forEach(([t,o])=>{const I=L.filter(x=>sepEstado(x).o===o);if(I.length)h+=`<div class="k" style="margin:16px 4px 8px">${t}</div>`+I.map(sepItem).join('')});
+  return h+`<button class="btn sec" style="margin-top:24px" onclick="eqSair()">Sair</button>`}
+function fSep(i){const k=SEPI[i],x=sepLista().find(y=>y.chave===k);if(!x)return toast('O pedido mudou. Abra de novo.');SEPX=x;CONFSEP=null;RESTO=false;
+  ROLOS=(x.sep&&x.sep.status!=='aprovado'?x.sep.rolos:[]).map(r=>({cor:r.cor,kg:r.kg,foto:r.foto,st:'ok',conf:true}));
+  const ref=x.sep&&x.sep.status==='refazer',env=x.sep&&x.sep.status==='conferir';
+  open_(`<h2>${esc(x.cliente)}</h2><p class="mut" style="margin:0">${esc(x.protocolo)} · ${n0(x.qtd)} rolos${x.prazo?' · entregar '+dbr(x.prazo):''}</p>
+  ${ref?`<div class="card alert bad" style="margin-top:12px"><b>O Manuel pediu para refazer</b><div style="font-size:14px;margin-top:4px">${esc(x.sep.motivo||'Confira de novo os rolos e as fotos.')}</div></div>`:''}
+  ${env?`<div class="card alert" style="margin-top:12px"><b>Já enviado para o Manuel</b><div class="mut" style="font-size:13px;margin-top:4px">Se mudar alguma coisa, envie de novo.</div></div>`:''}
+  <div class="card" style="margin-top:12px"><div class="k" style="margin-bottom:4px">Separar</div><div id="sepc"></div></div>
+  ${blocoFotos(i)}
+  <button class="btn" onclick="sSep(true)">Enviar para o Manuel conferir</button>
+  <button class="btn sec" onclick="sSep(false)">Salvar e continuar depois</button>`);
+  desenhaRolos(i)}
+/* quanto já foi separado de cada cor, contra o pedido (na tela da equipe e na conferência do Manuel) */
+function sepConta(){const el=$('#sepc'),x=CONFSEP?{cores:(SEP_PED||{})}:SEPX;if(!el||!x)return;const c=sepCont(ROLOS),ks=[...new Set([...Object.keys(x.cores),...Object.keys(c)])];
+  el.innerHTML=ks.length?ks.map(k=>{const q=x.cores[k]||0,t=c[k]||0,d=t-q;return `<div class="sepc"><span><i class="dot" style="background:${COR_HEX[k]||'#888'}"></i>${esc(k)}</span><span>${n0(t)} de ${n0(q)} ${d===0?'<b style="color:var(--ok)">✓</b>':d<0?`<b style="color:var(--warn)">faltam ${-d}</b>`:`<b style="color:var(--bad)">${d} a mais</b>`}</span></div>`}).join(''):'<p class="mut" style="margin:4px 0">Nada.</p>'}
+async function sSep(enviar){const x=SEPX;if(!x)return;if(ROLOS.some(r=>r.st==='lendo'||r.st==='fila'))return toast('Espere terminar a leitura das fotos');
+  if(!ROLOS.length)return toast('Tire a foto das etiquetas primeiro');
+  if(enviar){if(precisaConferir())return;if(ROLOS.some(r=>!(+r.kg>0)||!r.cor))return toast('Falta o peso ou a cor de algum rolo');
+    const c=sepCont(ROLOS),dif=[...new Set([...Object.keys(x.cores),...Object.keys(c)])].map(k=>[k,(c[k]||0)-(x.cores[k]||0)]).filter(z=>z[1]).map(([k,d])=>d<0?'faltam '+(-d)+' '+k:d+' '+k+' a mais');
+    if(dif.length&&!await pergunta('Não bate com o pedido: '+dif.join(', ')+'. Enviar assim mesmo?','Enviar assim'))return}
+  if(!await garanteFotos())return;
+  const rolos=ROLOS.filter(r=>+r.kg>0||r.foto).map(r=>({cor:r.cor||'',kg:+r.kg||0,foto:r.foto||''}));
+  loading(true);try{const r=await sepPost('sep_salvar',{chave:x.chave,cliente:x.cliente,protocolo:x.protocolo,status:enviar?'conferir':'separando',rolos});close_();toast(r.msg);eqCarregar()}
+  catch(e){toast(/Failed to fetch|NetworkError|Load failed/.test(e.message)?'Sem conexão. Nada se perdeu: tente de novo.':e.message)}finally{loading(false)}}
+/* foto que já subiu para o Drive: busca quando a pessoa abre para conferir */
+async function fotoRemota(j){const r=ROLOS[j];if(!r||r.b64||!r.foto||r.baixando)return;r.baixando=true;
+  try{const o=await sepPost('sep_foto',{id:r.foto});r.b64=o.b64;if($('#fv')&&CJ===j)conferir(j)}catch(e){toast('Não consegui abrir a foto agora')}finally{r.baixando=false}}
+
+/* ---- lado do Manuel ---- */
+let SEP_PED=null;
+function sepPara(){if(EQ||!SEP||!D||!D.user.dono)return [];const S=SEP.seps||{};return Object.keys(S).filter(k=>S[k].status==='conferir'&&sepVenda(k))}
+const sepVenda=k=>D.vendas.find(v=>v.aba&&v.linha&&v.aba+'|'+v.linha===k);
+async function sepSync(){if(EQ||!D||!D.user.dono||!/^t:/.test(PIN||''))return;
+  try{const r=await sepPost('sep_dados');SEP=r;
+    const z={};pendentes().forEach(x=>{if(x.aba&&x.linha){const p=pzV(x);if(p)z[x.aba+'|'+x.linha]=p}});const zs=JSON.stringify(z);
+    if(zs!==getStore('tec_sepz')){await sepPost('sep_prazos',{mapa:z});store('tec_sepz',zs)}
+    if((TAB==='inicio'||TAB==='separacao')&&!MST.length)render()}catch(e){}}
+function vSeparacao(){if(!D.user.dono)return '<p class="mut">Sem acesso.</p>';if(!SEP){sepSync();return '<p class="mut">Carregando a separação da equipe…</p>'}
+  const L=sepLista().filter(x=>sepVenda(x.chave));SEPI=[];let h=`<p class="mut" style="font-size:13px;margin:0 2px 12px">A equipe vê os pedidos em aberto, separa, fotografa as etiquetas e manda para você conferir. Ela não vê preço.</p>`;
+  const G=[['Para você conferir',3],['Devolvidos para refazer',0],['A equipe está separando',2],['Ainda não separados',1]];
+  G.forEach(([t,o])=>{const I=L.filter(x=>sepEstado(x).o===o);if(!I.length)return;h+=`<div class="k" style="margin:16px 4px 8px">${t} (${I.length})</div>`+I.map(x=>{const i=SEPI.push(x.chave)-1,s=x.sep,v=sepVenda(x.chave),kgT=s?s.rolos.reduce((a,r)=>a+(+r.kg||0),0):0;
+    return `<button class="item" onclick="${o===3?`fConfSep(${i})`:o===1?`detV(${hid(v)})`:`fSepInfo(${i})`}"><div class="row sp"><b>${esc(x.cliente)}</b><span class="pill ${sepEstado(x).c}">${esc(o===3?'Conferir':sepEstado(x).t)}</span></div>
+    <div class="mut" style="font-size:13px;margin-top:3px">${esc(x.protocolo)} · ${n0(x.qtd)} rolos${x.prazo?' · entregar '+dbr(x.prazo):''}</div>
+    ${s?`<div style="font-size:13px;margin-top:4px">Separados: ${n0(s.rolos.length)} · ${kg(kgT)}${s.por?' · '+esc(s.por):''}${s.em?' · '+dbr(s.em.slice(0,10))+' '+s.em.slice(11,16):''}</div>`:''}${s&&s.status==='refazer'&&s.motivo?`<div style="font-size:13px;color:var(--bad);margin-top:4px">${esc(s.motivo)}</div>`:''}</button>`}).join('')});
+  if(!L.length)h+='<p class="mut">Nenhum pedido em aberto.</p>';return h}
+function fSepInfo(i){const k=SEPI[i],x=sepLista().find(y=>y.chave===k);if(!x||!x.sep)return;
+  open_(`<h2>${esc(x.cliente)}</h2><p class="mut">${esc(x.protocolo)} · ${sepEstado(x).t}${x.sep.por?' · '+esc(x.sep.por):''}</p>${x.sep.motivo?`<div class="card alert bad"><b>Motivo</b><div style="font-size:14px">${esc(x.sep.motivo)}</div></div>`:''}
+  <p style="font-size:14px">${n0(x.sep.rolos.length)} ${x.sep.rolos.length===1?'rolo separado':'rolos separados'} até agora.</p>
+  <button class="btn sec" style="color:var(--bad);border-color:#6a2f20" onclick="sepApagar(${jsq(k)})">Apagar esta separação</button>`)}
+async function sepApagar(k){if(!await pergunta('Apagar a separação da equipe deste pedido? As fotos continuam no Drive.','Apagar',true))return;
+  loading(true);try{await sepPost('sep_salvar',{chave:k,status:'apagar'});delete SEP.seps[k];close_();toast('Separação apagada');render()}catch(e){toast(e.message)}finally{loading(false)}}
+function fConfSep(i){const k=SEPI[i],s=SEP&&SEP.seps[k],x=sepVenda(k);if(!s||!x)return toast('Pedido não encontrado. Toque em Atualizar.');
+  const resto=!!x.dataEntrega,fe=faltaEnt(x),kgT=s.rolos.reduce((a,r)=>a+(+r.kg||0),0),fora=s.rolos.filter(r=>r.kg&&(r.kg<15||r.kg>23)).length;
+  const ban=`<div class="card" style="margin-top:12px;border-color:#5a4a2a"><div class="row sp"><b>Separado pela equipe</b><span class="mut" style="font-size:12.5px">${esc(s.por||'')}${s.em?' · '+dbr(s.em.slice(0,10))+' '+s.em.slice(11,16):''}</span></div>
+   <div style="font-size:15px;margin-top:6px">${n0(s.rolos.length)} rolos · <b>${kg(kgT)}</b> · ${brl(Math.round(kgT*x.precoKg*100)/100)}</div>
+   ${fora?`<div style="color:var(--warn);font-size:13px;margin-top:4px">${fora} rolo${fora>1?'s':''} com peso fora do normal (15 a 23 kg)</div>`:''}
+   <div id="sepc" style="margin-top:8px"></div>
+   <button class="btn sec" style="margin-top:10px;color:var(--bad);border-color:#6a2f20" onclick="sepDevolver(${jsq(k)})">Devolver para a equipe refazer</button></div>`;
+  fEntrega(hid(x),resto,ban);CONFSEP=k;SEP_PED=fe?fe.cores:{};
+  ROLOS=s.rolos.map(r=>({cor:r.cor,kg:r.kg,foto:r.foto,st:'ok',conf:true}));desenhaRolos(hid(x))}
+async function sepDevolver(k){const m=await pedeValor('O que a equipe precisa refazer?','');if(m==null)return;
+  loading(true);try{const r=await sepPost('sep_salvar',{chave:k,status:'refazer',motivo:m});if(SEP.seps[k]){SEP.seps[k].status='refazer';SEP.seps[k].motivo=m}CONFSEP=null;close_();toast(r.msg);render()}catch(e){toast(e.message)}finally{loading(false)}}
+function sepAprovou(){const k=CONFSEP;CONFSEP=null;if(!k)return;if(SEP&&SEP.seps[k])SEP.seps[k].status='aprovado';sepPost('sep_salvar',{chave:k,status:'aprovado'}).catch(()=>toast('A entrega foi salva, mas a separação não foi marcada como conferida'))}
 
 /* ---------- AVISOS NO CELULAR ---------- */
 const b64bin=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
@@ -1564,7 +1663,7 @@ function vRegistro(){const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':
     bloco+=`<div class="lgx-l"><time>${isNaN(d)?'':d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</time><div><b>${e(x.pessoa)}</b> · ${e(rgNome(x.acao))}${x.item?' · '+e(x.item):''}${det?`<details><summary>Detalhes</summary><pre>${e(det)}</pre></details>`:''}</div></div>`});
   fecha();return h+'</div>'}
 
-const LGNAV={relat:'mais',config:'mais',registro:'mais',avisos:'mais',reserva:'estoque',clientes:'mais',assist:'mais',sugestao:'credito'};
+const LGNAV={relat:'mais',config:'mais',registro:'mais',avisos:'mais',reserva:'estoque',clientes:'mais',assist:'mais',sugestao:'credito',separacao:'inicio'};
 /* ---- RESERVA SC (provisória): de 15/12 a 05/01 não sobe carga do fornecedor ----
    reserva de cada cliente por cor; "levou" = tudo que saiu do estoque no período (retirada avulsa e baixa de encomenda entregue); "em pedido" = parte da encomenda ainda não entregue */
 const RES_INI='2026-12-15',RES_FIM='2027-01-05',RES_ATE='2027-01-10',
@@ -1615,7 +1714,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v43'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v44'})}
 </script>
 </body>
 </html>
