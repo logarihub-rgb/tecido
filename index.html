@@ -298,6 +298,9 @@ body.eq nav,body.eq .hb,body.eq .lg-fab{display:none!important}
 <script>
 const COR_HEX={Preto:'#1d1d1d',Marrom:'#6b4226',Branco:'#f4f1ea',Marfim:'#efe6cf',Rubro:'#9b1c2c',Marinho:'#1f2f57',Rubi:'#b0124a',Canela:'#a5643a',Amarelo:'#e8c33a',Frozen:'#bcd7e6',Hera:'#e58fb5'};
 const MES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+/* separação da equipe: ficam aqui em cima porque a abertura do app já usa */
+let EQ=null,SEP=null,SEPC=false,SEPI=[],SEPX=null,CONFSEP=null;
+const SEPK='tec_sep_c';
 let PIN='',D=null,TAB='inicio',F={mes:'',cli:'',st:'aberto',tipo:'todos'},R={mes:''};
 const $=s=>document.querySelector(s);
 const brl=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -1285,8 +1288,6 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 /* ---------- SEPARAÇÃO PELA EQUIPE ----------
    O pedido em aberto aparece para a equipe (acesso "Tecido · equipe"). Ela separa, fotografa as etiquetas, confere e manda.
    O Manuel abre "Conferir separação", vê pesos, fotos e a conta, e salva a entrega. A equipe não vê preço nem venda. */
-let EQ=null,SEP=null,SEPC=false,SEPI=[],SEPX=null,CONFSEP=null;
-const SEPK='tec_sep_c';
 async function sepPost(a,p){const r=await fetch(AC_CENTRAL,{method:'POST',body:JSON.stringify({action:a,t:EQ?EQ.t:PIN,p:p||{}})});const j=await r.json();if(!j||!j.ok)throw new Error(j?j.erro:'Erro');return j}
 function entrarEquipe(t){EQ={t};store('tec_eq',t);document.body.classList.add('eq');$('#login').style.display='none';$('#app').style.display='block';TAB='equipe';
   try{const c=JSON.parse(getStore(SEPK)||'null');if(c)eqSet(c)}catch(e){}eqCarregar()}
@@ -1740,7 +1741,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v45'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v46'})}
 </script>
 </body>
 </html>
