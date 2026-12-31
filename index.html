@@ -350,7 +350,14 @@ async function carregar(force){if(EQ)return eqCarregar(force);if(CARR)return;CAR
   finally{CARR=false;sync(FILA.length>0);loading(false);if(FILA.length)processaFila()}}
 // dados = o que veio do servidor (RAW) + extrato dos meses fechados + lançamentos ainda não enviados
 // FEITOS = já gravados no servidor, mas que ainda não vieram nos dados (o servidor responde na hora e os dados vêm logo depois)
-let FEITOS=[];function guardaFeito(it,r){if(it&&r&&r.ok&&!r.data)FEITOS.push(Object.assign({t:Date.now()},it))}
+/* tecido da Thaty entregue ou pago aqui vai sozinho para o app de produção dela: abre o app dela escondido (mesmo endereço, login que já está neste celular), que faz a conferência e avisa quando terminou */
+let TH_SUJO=0,TH_FR=null,TH_T=0;
+function ehThaty(it){const p=it&&it.p||{};if(window.parent!==window||!/^(pagamentoVenda|registrarEntrega|salvarPedido)$/.test(it&&it.a))return false;const x=p.cliente?p:p.tipo==='pronta'?achaR(p.linha):achaV(p.aba,p.linha);return /tha|tati|taty/i.test((x&&x.cliente)||'')}
+function levaThaty(){if(TH_FR||!D||!D.user||!D.user.dono||!getStore('pt_pin')||!navigator.onLine)return;TH_SUJO=0;const f=document.createElement('iframe');TH_FR=f;f.title='';f.setAttribute('aria-hidden','true');f.tabIndex=-1;
+  f.style.cssText='position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;pointer-events:none';f.src='../producao-thaty/novo.html?sync=1';document.body.appendChild(f);TH_T=setTimeout(()=>fimThaty(false),120000)}
+function fimThaty(ok){if(!TH_FR)return;clearTimeout(TH_T);TH_FR.remove();TH_FR=null;if(ok)toast('App da Thaty atualizado ✓');if(TH_SUJO&&!FILA.length)levaThaty()}
+window.addEventListener('message',e=>{if(e.origin===location.origin&&TH_FR&&e.source===TH_FR.contentWindow&&e.data&&e.data.t==='thaty-sync')fimThaty(!!e.data.ok)});
+let FEITOS=[];function guardaFeito(it,r){try{if(it&&r&&r.ok&&ehThaty(it))TH_SUJO=1}catch(e){}if(it&&r&&r.ok&&!r.data)FEITOS.push(Object.assign({t:Date.now()},it))}
 function monta(){const ex=extLocal();D=JSON.parse(JSON.stringify(RAW));D.vendas=D.vendas.concat(ex?JSON.parse(JSON.stringify(ex.vendas)):[]);FEITOS.concat(FILA).forEach(it=>{try{aplica(it.a,it.p)}catch(e){}})}
 function setD(d,doCache){setTimeout(sanSync,2500);
   if(d.extrato){EXT=d.extrato;store(EK(),JSON.stringify(EXT))}delete d.extrato;
@@ -391,7 +398,7 @@ function soltaSeg(id,r){if(r.ok)return;const L=FILA.filter(x=>(x.p||{})._dep===i
 async function feito(id,r){const it0=FILA.find(x=>x.id===id);msgSeg(it0,r);soltaSeg(id,r);if(it0&&r&&r.ok&&/^RES\|/.test((it0.p||{}).chave||''))r.msg='Reserva salva';guardaFeito(it0,r);FILA=FILA.filter(x=>x.id!==id);try{await idbOp('readwrite',st=>st.delete(id))}catch(e){}fimItem(r)}
 function fimItem(r){LOTE++;
   if(r.ok){toast(r.msg||'Salvo');if(r.data&&!FILA.length){FEITOS=[];setD(r.data)}else{monta();render()}}else{toast('Não salvou: '+r.erro);monta();render()}
-  if(!FILA.length){sync(false);if(LOTE>1||FEITOS.length)setTimeout(()=>carregar(),300);LOTE=0}}
+  if(!FILA.length){sync(false);if(TH_SUJO)setTimeout(levaThaty,1500);if(LOTE>1||FEITOS.length)setTimeout(()=>carregar(),300);LOTE=0}}
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const m=e.data||{};if(m.tipo==='envia'){processaFila();return}if(m.tipo==='feito'){const it0=FILA.find(x=>x.id===m.id);if(it0&&m.ok&&/^RES\|/.test((it0.p||{}).chave||''))m.msg='Reserva salva';msgSeg(it0,m);soltaSeg(m.id,m);guardaFeito(it0,m);FILA=FILA.filter(x=>x.id!==m.id);fimItem({ok:m.ok,msg:m.msg,erro:m.erro,data:m.data})}});
 window.addEventListener('online',()=>{if(FILA.length)processaFila();carregar()});
 function acao(action,p,fechar=true){const seg=(p&&p._seg)||[];if(p&&typeof p==='object'){delete p._seg;p._sd=1}const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),a:action,p,pin:PIN,api:API};
@@ -1741,7 +1748,7 @@ function fRes(i){const r=i==null?null:RESL[i];
 function sRes(i,tira){const r=i==null?null:RESL[i],c=r?r.cliente:val('fcli').trim();if(!c)return toast('Informe o cliente');
   const cores=tira?{}:lerCores('fres');if(!tira&&!Object.keys(cores).length)return toast('Informe os rolos');acao('prazoEntrega',{chave:'RES|'+c,data:JSON.stringify(cores)})}
 function vMaisT(){return vTelas()}
-function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v46'})}
+function vConfigT(){return lgCfgView({avisos:'avisos',ver:'tecido-v47'})}
 </script>
 </body>
 </html>
